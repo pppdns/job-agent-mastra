@@ -102,6 +102,38 @@ test("a chat can be archived, unarchived, and writing to it unarchives it", asyn
   await expect(chatLink(page, path)).toBeVisible();
 });
 
+test("chats inactive for two days hide behind a toggle", async ({ page }) => {
+  const path = await newChat(page, "Initech role GAMMA-3");
+  const db = createClient({ url: e2eDb });
+  await db.execute({
+    sql: "UPDATE mastra_threads SET updatedAt = ? WHERE id = ?",
+    args: [new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(), path.slice(3)],
+  });
+  db.close();
+
+  // Still listed while it is open.
+  await page.reload();
+  await expect(chatLink(page, path)).toBeVisible();
+
+  await page.getByRole("button", { name: "New chat" }).click();
+  await expect(page).not.toHaveURL(path);
+  await page.reload();
+  await expect(chatLink(page, path)).toHaveCount(0);
+
+  const toggle = page.getByRole("button", { name: /^Show older chats \(/ });
+  await toggle.click();
+  await expect(chatLink(page, path)).toBeVisible();
+  await page.getByRole("button", { name: "Hide older chats" }).click();
+  await expect(chatLink(page, path)).toHaveCount(0);
+
+  // A new message makes it recent again.
+  await page.goto(path);
+  await send(page, "Any update?");
+  await page.getByRole("button", { name: "New chat" }).click();
+  await expect(page).not.toHaveURL(path);
+  await expect(chatLink(page, path)).toBeVisible();
+});
+
 test.describe("threads owned by another resource", () => {
   const foreignId = randomUUID();
 

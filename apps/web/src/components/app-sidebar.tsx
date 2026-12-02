@@ -19,6 +19,7 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isRecentChat } from "@/lib/chat-recency";
 import { appDb } from "@/server/db";
 import { loginEnabled } from "@/server/session";
 import { listThreads } from "@/server/threads";
@@ -84,9 +85,15 @@ async function Threads() {
   await connection();
   try {
     const threads = await listThreads();
+    const now = Date.now();
     return (
       <ThreadList
-        threads={threads.map(({ id, title, archived }) => ({ id, title: title ?? "", archived }))}
+        threads={threads.map(({ id, title, archived, updatedAt }) => ({
+          id,
+          title: title ?? "",
+          archived,
+          recent: isRecentChat(updatedAt, now),
+        }))}
       />
     );
   } catch (error) {
