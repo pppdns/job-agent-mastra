@@ -109,6 +109,8 @@ type Found = {
   kind: SourceKind;
   provider: SourceProvider;
   url: string;
+  /** The attached file a `pdf` source was read from. */
+  uploadId?: string | null;
 };
 
 /**
@@ -326,23 +328,27 @@ async function readPage(
   return null;
 }
 
-/** Pasted listing text. Saved as given; short text is flagged as a possible snippet. */
+/**
+ * Pasted listing text, or the text of a PDF the user attached (`pdf`; `uploadId` when the stored
+ * file exists). Saved as given; short text is flagged as a possible snippet.
+ */
 export async function ingestText(
   text: string,
   hints: { title?: string; company?: string },
-  context: { threadId?: string },
+  context: { threadId?: string; pdf?: { uploadId: string | null } },
   deps: Pick<IngestDeps, "db">,
 ): Promise<IngestResult> {
   const bounded = text.trim().slice(0, MAX_PASTE_CHARS);
   const page = parseGenericPage(bounded);
   const complete = wordCount(bounded) >= MIN_PAGE_WORDS;
+  const kind = context.pdf ? "pdf" : "pasted";
   const attempts: Attempt[] = [
-    { step: "pasted", outcome: complete ? "complete" : `only ${wordCount(bounded)} words` },
+    { step: kind, outcome: complete ? "complete" : `only ${wordCount(bounded)} words` },
   ];
   const result = await save(
     deps.db,
     { title: hints.title ?? page.title, company: hints.company },
-    { page, text: bounded, kind: "pasted", provider: "user", url: "" },
+    { page, text: bounded, kind, provider: "user", url: "", uploadId: context.pdf?.uploadId },
     context,
     attempts,
   );
@@ -364,6 +370,7 @@ async function save(
     url: found.url || null,
     content: found.text,
     threadId: context.threadId ?? null,
+    uploadId: found.uploadId ?? null,
   });
   return {
     status: "saved",

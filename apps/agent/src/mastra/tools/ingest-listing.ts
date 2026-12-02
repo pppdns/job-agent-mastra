@@ -1,4 +1,5 @@
-import { currentPreferences } from "@copilot/db";
+import { currentPreferences, getUpload } from "@copilot/db";
+import { parsePdfAttachments } from "@copilot/shared";
 import type { MastraDBMessage } from "@mastra/core/agent/message-list";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
@@ -19,13 +20,27 @@ export function latestUserText(messages: readonly MastraDBMessage[]): string {
   return last?.content.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n") ?? "";
 }
 
+/**
+ * What `fromLatestUserMessage` reads: the attached PDF's text when the message has one (not the
+ * question typed next to it), else the whole message as pasted text.
+ */
+export function latestUserListing(messages: readonly MastraDBMessage[]): {
+  text: string;
+  pdfId?: string;
+} {
+  const text = latestUserText(messages);
+  const pdf = parsePdfAttachments(text).pdfs.at(-1);
+  return pdf ? { text: pdf.text, pdfId: pdf.id } : { text };
+}
+
 export const ingestListingTool = createTool({
   id: "ingest_listing",
   description:
-    "Read and save a job listing. Use it whenever the user shares a job URL or pastes a listing. " +
-    "For a URL, pass `url`. For pasted listing text, pass `fromLatestUserMessage: true` (the tool " +
-    "reads the user's latest message itself; never copy the text into arguments) and, if the text " +
-    "names them, `title` and `company`. Returns which source was actually read, or why the " +
+    "Read and save a job listing. Use it whenever the user shares a job URL, pastes a listing or " +
+    "attaches a listing PDF. For a URL, pass `url`. For pasted listing text or an attached PDF, " +
+    "pass `fromLatestUserMessage: true` (the tool reads the user's latest message, or the PDF in " +
+    "it, itself; never copy the text into arguments) and, if the text names them, `title` and " +
+    "`company`. Returns which source was actually read, or why the " +
     "listing could not be read in full. A URL of a job that is already saved returns " +
     "`already_saved` without reading anything; pass `refresh: true` only when the user asks to " +
     "re-read that listing.",
@@ -34,7 +49,9 @@ export const ingestListingTool = createTool({
     fromLatestUserMessage: z
       .boolean()
       .optional()
-      .describe("True when the user pasted the listing text into their latest message"),
+      .describe(
+        "True when the user pasted the listing text into their latest message or attached a PDF",
+      ),
     refresh: z
       .boolean()
       .optional()
@@ -54,12 +71,14 @@ export const ingestListingTool = createTool({
         { db, web, resolve: webResolver(), signal: context?.abortSignal },
       );
     } else if (input.fromLatestUserMessage) {
-      const text = latestUserText(context?.agent?.getMessages?.() ?? []);
+      const { text, pdfId } = latestUserListing(context?.agent?.getMessages?.() ?? []);
       if (!text.trim()) return { status: "blocked", reason: "the latest user message has no text" };
+      const pdf =
+        pdfId === undefined ? undefined : { uploadId: (await getUpload(db, pdfId))?.id ?? null };
       result = await ingestText(
         text,
         { title: input.title, company: input.company },
-        { threadId },
+        { threadId, pdf },
         { db },
       );
     } else {

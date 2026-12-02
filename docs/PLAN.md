@@ -261,6 +261,12 @@ Goal: stop opening dead listings. Detection is deterministic per site, built onl
 - [x] "Check listings" on /discovery: pick scopes (shortlisted, to apply, top new, other new) with live counts, run now, last check with its dismissed jobs (2026-11-25)
 - [ ] Verified live on Fly: first scheduled run and its email
 
+### PDF attachments in the chat (2026-12-02)
+
+- [x] One PDF per message: text extracted and file stored by the web app, agent gets text only (`<attached-pdf>` block); scans refused
+- [x] `pdf` source kind linked to the stored file; chip in the chat and "Open PDF" on the job page
+- [x] Verified live with the real model (2026-12-02): PDF read as a `pdf` source, assessment saved, chip and "Open PDF" serve the file
+
 ## Simplifications chosen (tell me if any is unacceptable)
 
 1. **Reconnect across agent-server restarts** would need Redis (shared event cache). Plan: in-process cache — browser refresh/reconnect works; after a server restart the run is marked interrupted with partial results kept, and you re-ask. Redis can be added later without redesign.

@@ -398,6 +398,9 @@ function mockTurn({
   if (offered("ingest_listing") && /^https?:\/\/\S+$/.test(text)) {
     return call("ingest_listing", { url: text });
   }
+  if (offered("ingest_listing") && text.includes("<attached-pdf ")) {
+    return call("ingest_listing", { fromLatestUserMessage: true });
+  }
   if (offered("ingest_listing") && text.startsWith("Listing:")) {
     const named = text.match(/^Listing: (.+?) at ([^,.]+)/);
     return call("ingest_listing", {

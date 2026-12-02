@@ -17,7 +17,15 @@ import {
   SALARY_PERIODS,
 } from "@copilot/shared";
 import { sql } from "drizzle-orm";
-import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import {
+  blob,
+  index,
+  integer,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
 // App-owned tables use the `app_` prefix; Mastra manages its own tables in the same file.
 
@@ -120,10 +128,29 @@ export const jobs = sqliteTable(
   ],
 );
 
-/** `board`: a discovery source's posting (its description plus a stated header). */
-export const SOURCE_KINDS = ["linkedin", "ats", "web", "pasted", "board"] as const;
+/**
+ * `board`: a discovery source's posting (its description plus a stated header). `pdf`: the text of
+ * a PDF the user attached in the chat (`upload_id` points at the file).
+ */
+export const SOURCE_KINDS = ["linkedin", "ats", "web", "pasted", "board", "pdf"] as const;
 export const SOURCE_PROVIDERS = ["tavily", "firecrawl", "user", ...DISCOVERY_SOURCES] as const;
 const POSTED_BASIS_VALUES = [...POSTED_BASES, "none"] as const;
+
+/** A file the user attached in the chat (a PDF), with the text extracted from it. */
+export const uploads = sqliteTable("app_uploads", {
+  id: text("id").primaryKey(),
+  fileName: text("file_name").notNull(),
+  mediaType: text("media_type").notNull(),
+  /** Size of `data` in bytes. */
+  size: integer("size").notNull(),
+  pages: integer("pages").notNull(),
+  /** Extracted text, bounded (`MAX_UPLOAD_TEXT_CHARS`); `truncated` when it was longer. */
+  text: text("text").notNull(),
+  truncated: integer("truncated", { mode: "boolean" }).notNull(),
+  data: blob("data", { mode: "buffer" }).notNull(),
+  threadId: text("thread_id"),
+  createdAt: createdAt(),
+});
 
 /** A bounded snapshot of what was actually read for a job, with provenance. */
 export const sources = sqliteTable(
@@ -145,6 +172,8 @@ export const sources = sqliteTable(
     postedAt: integer("posted_at", { mode: "timestamp_ms" }),
     /** How `postedAt` was read; `none` = parsed, no date; null = not parsed yet (backfill). */
     postedBasis: text("posted_basis", { enum: POSTED_BASIS_VALUES }),
+    /** The attached file a `pdf` source was read from. */
+    uploadId: text("upload_id").references(() => uploads.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("app_sources_job_content_uq").on(t.jobId, t.contentHash)],
@@ -534,6 +563,7 @@ export type RunEvent = typeof runEvents.$inferSelect;
 export type NewRunEvent = typeof runEvents.$inferInsert;
 export type Source = typeof sources.$inferSelect;
 export type SourceKind = (typeof SOURCE_KINDS)[number];
+export type Upload = typeof uploads.$inferSelect;
 export type SourceProvider = (typeof SOURCE_PROVIDERS)[number];
 export type Posting = typeof postings.$inferSelect;
 export type JobOrigin = (typeof JOB_ORIGINS)[number];

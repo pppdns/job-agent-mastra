@@ -331,6 +331,7 @@ export async function getJobDetail(db: Db, jobId: string) {
         retrievedAt: sources.retrievedAt,
         postedAt: sources.postedAt,
         postedBasis: sources.postedBasis,
+        uploadId: sources.uploadId,
       })
       .from(sources)
       .where(eq(sources.jobId, jobId))

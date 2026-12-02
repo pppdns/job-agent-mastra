@@ -205,6 +205,8 @@ export type NewSource = {
   content: string;
   threadId?: string | null;
   retrievedAt?: Date;
+  /** The attached file a `pdf` source was read from. */
+  uploadId?: string | null;
 };
 
 /** Stores a bounded snapshot. Re-reading identical content for the same job returns the existing row. */
@@ -235,6 +237,7 @@ export async function addSourceUnlocked(
       truncated,
       threadId: input.threadId ?? null,
       retrievedAt,
+      uploadId: input.uploadId ?? null,
       ...postedColumns(input.kind, content, retrievedAt),
     })
     .onConflictDoNothing({ target: [sources.jobId, sources.contentHash] })

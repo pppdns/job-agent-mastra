@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createDb, type Db, migrateDb, schema } from "@copilot/db";
+import { createDb, type Db, migrateDb, saveUpload, schema } from "@copilot/db";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PageResult, SearchHit, WebProviders } from "../web/providers";
 import { canonicalWebUrl, type IngestDeps, ingestText, ingestUrl } from "./ingest";
@@ -286,6 +286,24 @@ describe("ingestText", () => {
       expect(pasted.jobId).toBe(linkedin.jobId);
     }
     expect(await count()).toEqual({ jobs: 1, sources: 2 });
+  });
+
+  it("saves an attached PDF's text as a pdf source linked to its upload", async () => {
+    const text = fixture("ats-complete.md");
+    const upload = await saveUpload(db, {
+      fileName: "listing.pdf",
+      mediaType: "application/pdf",
+      pages: 1,
+      text,
+      data: new TextEncoder().encode("%PDF-1.4"),
+    });
+    const result = await ingestText(text, {}, { pdf: { uploadId: upload.id } }, { db });
+    expect(result).toMatchObject({
+      status: "saved",
+      complete: true,
+      source: { kind: "pdf", provider: "user", url: null },
+      attempts: [{ step: "pdf", outcome: "complete" }],
+    });
   });
 
   it("flags short pasted text as a possible snippet", async () => {

@@ -20,6 +20,7 @@ import {
   ChevronDownIcon,
   ClipboardPasteIcon,
   ExternalLinkIcon,
+  FileTextIcon,
   GlobeIcon,
   type LucideIcon,
   MapPinIcon,
@@ -61,6 +62,7 @@ const SOURCE_LABELS = {
   web: "Web page (research)",
   pasted: "Pasted text",
   board: "Job board posting",
+  pdf: "Attached PDF",
 } as const;
 
 const SOURCE_ICONS: Record<keyof typeof SOURCE_LABELS, LucideIcon> = {
@@ -69,6 +71,7 @@ const SOURCE_ICONS: Record<keyof typeof SOURCE_LABELS, LucideIcon> = {
   web: GlobeIcon,
   pasted: ClipboardPasteIcon,
   board: NewspaperIcon,
+  pdf: FileTextIcon,
 };
 
 const formatDate = (d: Date) =>
@@ -363,6 +366,16 @@ async function JobDetail({ params }: Pick<PageProps<"/jobs/[jobId]">, "params">)
               <li key={s.id} className="flex min-w-0 items-center gap-2">
                 <Icon className="size-4 shrink-0 text-muted-foreground" />
                 <span className="shrink-0 font-medium">{SOURCE_LABELS[s.kind]}</span>
+                {s.uploadId && (
+                  <a
+                    href={`/api/uploads/${s.uploadId}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-w-0 truncate text-muted-foreground underline-offset-4 hover:underline"
+                  >
+                    Open PDF
+                  </a>
+                )}
                 {s.url && (
                   <a
                     href={s.url}

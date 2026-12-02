@@ -75,7 +75,7 @@ sequenceDiagram
 
   U->>B: paste a job URL
   B->>W: { threadId, message }
-  W->>W: validate, build agent body (never forward client JSON)
+  W->>W: validate, build agent body (never forward client JSON)<br/>attached PDF: extract text, store file, send text only
   W->>A: POST /chat + shared secret
   A->>DB: startRun (app_runs)
   A->>C: start durable run
@@ -151,7 +151,7 @@ flowchart LR
 
 | Tool | Does | Writes |
 | --- | --- | --- |
-| `ingest_listing` | Reads a URL (via providers) or the pasted text from the latest user message | `app_jobs`, `app_sources` |
+| `ingest_listing` | Reads a URL (via providers), or the pasted text or attached PDF's text from the latest user message | `app_jobs`, `app_sources` |
 | `save_job_draft` | Saves the assessment as the job's new current version (no approval needed) | `app_job_drafts` |
 | `propose_profile_change` | Creates a **pending** approval with exact add/modify/remove changes | `app_approvals` |
 | `find_saved_jobs`, `get_job` | Full-text search and job detail; `includeListing` re-reads the stored listing | — |
@@ -258,7 +258,10 @@ flowchart TD
   W -- complete --> S
   W -- otherwise --> P
   X[Pasted text] --> S
+  F[Attached PDF text] --> S
 ```
+
+A PDF attached in the chat (one per message, ≤ 5 MB) never reaches the agent as a file: `POST /api/chat` checks it, extracts its text (`unpdf`; a PDF without a text layer is refused with a 422 and stays in the composer), stores file and text in `app_uploads` and sends the agent an `<attached-pdf id name pages>` block with the text (`@copilot/shared` `attachment.ts`). `ingest_listing` reads the block's text as a `pdf` source linked to the upload; the chat and the job page open the file from `GET /api/uploads/[id]`.
 
 Details: [apps/agent/src/ingest/AGENTS.md](../apps/agent/src/ingest/AGENTS.md).
 

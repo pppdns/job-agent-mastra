@@ -44,9 +44,11 @@ export type {
   SourceKind,
   SourceProvider,
   SourceRunResult,
+  Upload,
 } from "./schema";
 export * as schema from "./schema";
 export { DISCOVERY_STEPS } from "./schema";
+export * from "./uploads";
 export { canonicalWebUrl } from "./url";
 
 export function createDb(url: string = resolveDatabaseUrl()) {

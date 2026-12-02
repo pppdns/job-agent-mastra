@@ -1,5 +1,5 @@
 import { type Db, setJobStatus } from "@copilot/db";
-import { JOB_STATUSES, type JobStatus } from "@copilot/shared";
+import { JOB_STATUSES, type JobStatus, parsePdfAttachments } from "@copilot/shared";
 import type { MastraDBMessage } from "@mastra/core/agent/message-list";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
@@ -37,7 +37,8 @@ export function statusChangeRefusal(
   status: JobStatus,
 ): string | null {
   const lastUser = messages.findLastIndex((m) => m.role === "user");
-  const text = latestUserText(messages);
+  const { pdfs, rest: text } = parsePdfAttachments(latestUserText(messages));
+  if (pdfs.length > 0) return "the latest message carries an attached PDF";
   if (lastUser < 0 || !text) return "no user request in this turn";
   if (text.length > MAX_REQUEST_CHARS) return "the latest message looks like pasted content";
   const readUntrusted = messages.slice(lastUser + 1).some((m) =>
