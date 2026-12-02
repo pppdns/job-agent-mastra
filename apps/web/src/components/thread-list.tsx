@@ -76,10 +76,10 @@ export function ThreadList({ threads }: { threads: ThreadListItem[] }) {
 
   const active = threads.filter((thread) => !thread.archived);
   const archived = threads.filter((thread) => thread.archived);
-  // Older chats stay hidden unless asked for, but never the open one or one with a run marker.
-  const older = active.filter(
-    (thread) => !thread.recent && thread.id !== openThreadId && !markerOf(thread.id),
-  );
+  // Older chats stay hidden unless asked for, except the open one. A run marker doesn't keep a
+  // chat listed: a running or just-finished reply saves messages, which already makes it recent,
+  // and an unseen-reply dot on an old chat (e.g. one only ever opened on another device) is noise.
+  const older = active.filter((thread) => !thread.recent && thread.id !== openThreadId);
   const shown = showOlder ? active : active.filter((thread) => !older.includes(thread));
 
   function renderItems(items: ThreadListItem[], label: string) {
