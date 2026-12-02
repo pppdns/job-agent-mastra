@@ -40,7 +40,8 @@ import {
 import { saveFailed } from "@/lib/app-update";
 import { MAX_TITLE_CHARS } from "@/lib/chat-schema";
 
-export type ThreadListItem = { id: string; title: string; archived: boolean };
+/** `recent`: last activity within the last two days (`isRecentChat`, decided on the server). */
+export type ThreadListItem = { id: string; title: string; archived: boolean; recent: boolean };
 
 const displayTitle = (title: string) => title.trim() || "New chat";
 
@@ -51,6 +52,7 @@ export function ThreadList({ threads }: { threads: ThreadListItem[] }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<ThreadListItem | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [showOlder, setShowOlder] = useState(false);
   const [pending, startTransition] = useTransition();
   const openThreadId = pathname.startsWith("/c/") ? pathname.slice(3) : null;
   const markerOf = useRunMarkers(
@@ -74,6 +76,11 @@ export function ThreadList({ threads }: { threads: ThreadListItem[] }) {
 
   const active = threads.filter((thread) => !thread.archived);
   const archived = threads.filter((thread) => thread.archived);
+  // Older chats stay hidden unless asked for, but never the open one or one with a run marker.
+  const older = active.filter(
+    (thread) => !thread.recent && thread.id !== openThreadId && !markerOf(thread.id),
+  );
+  const shown = showOlder ? active : active.filter((thread) => !older.includes(thread));
 
   function renderItems(items: ThreadListItem[], label: string) {
     return (
@@ -157,7 +164,21 @@ export function ThreadList({ threads }: { threads: ThreadListItem[] }) {
 
   return (
     <>
-      {renderItems(active, "Chats")}
+      {shown.length > 0 ? (
+        renderItems(shown, "Chats")
+      ) : (
+        <p className="px-2 text-sm text-muted-foreground">No chats in the last 2 days.</p>
+      )}
+      {older.length > 0 && (
+        <button
+          type="button"
+          aria-expanded={showOlder}
+          onClick={() => setShowOlder((open) => !open)}
+          className="mt-1 px-2 py-1 text-left text-xs text-sidebar-foreground/60 hover:text-sidebar-foreground"
+        >
+          {showOlder ? "Hide older chats" : `Show older chats (${older.length})`}
+        </button>
+      )}
       {archived.length > 0 && (
         <div className="mt-4">
           <button
