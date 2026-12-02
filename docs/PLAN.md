@@ -265,7 +265,7 @@ Goal: stop opening dead listings. Detection is deterministic per site, built onl
 
 - [x] One PDF per message: text extracted and file stored by the web app, agent gets text only (`<attached-pdf>` block); scans refused
 - [x] `pdf` source kind linked to the stored file; chip in the chat and "Open PDF" on the job page
-- [ ] Verified live with the real model
+- [x] Verified live with the real model (2026-12-02): PDF read as a `pdf` source, assessment saved, chip and "Open PDF" serve the file
 
 ## Simplifications chosen (tell me if any is unacceptable)
 
