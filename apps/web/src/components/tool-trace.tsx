@@ -29,6 +29,7 @@ const SOURCE_LABELS: Record<string, string> = {
   ats: "the employer's job posting",
   web: "the web page",
   pasted: "your pasted text",
+  pdf: "your attached PDF",
 };
 
 type IngestOutput = {
