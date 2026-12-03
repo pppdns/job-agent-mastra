@@ -230,7 +230,12 @@ describe("LinkedIn (Apify)", () => {
       '"b" in Budapest',
       '"b" in United States',
     ]);
-    expect(result.partial).toBeDefined();
+    // A timed-out search that kept items is a note (shown, not emailed); one with none fails.
+    expect(result.failures).toEqual([
+      '"a" in Budapest: Apify run x failed',
+      '"b" in European Union: timed-out, kept 0',
+    ]);
+    expect(result.partial).toContain('"b" in United States: kept 1');
   });
 
   it("stops searching once the per-run cap is spent", async () => {

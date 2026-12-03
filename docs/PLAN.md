@@ -274,7 +274,11 @@ Production analysis: LinkedIn partial on every run since 2026-11-18 (stuck on it
 - [x] Per-search cursors for Apify boards (`doneSearches` → `searchSince`), stalest searches first
 - [x] LinkedIn: three searches at a time; 1-day window up to a 26 h gap
 - [x] Built In: 10 min actor timeout
-- [ ] Verified live on Fly: LinkedIn back to `ok` within a few scheduled runs
+- [x] Verified live on Fly (manual run 2026-12-03): all 33 LinkedIn searches ran, 600 new jobs; one slow search timed out with items
+- [x] Jobgether: the stored-copy actor (`nomad-agent/jobgether-scraper`, title-filtered) first, the site search as fallback (the site search is blocked by Jobgether's access challenge since 2026-12-03)
+- [x] HiringCafe: 240 s timeout, stalled runs run again once
+- [x] A timed-out search that kept items is a note, not an emailed failure; every search's Apify run id kept
+- [ ] Verified live on Fly: Jobgether through the stored copy in a scheduled run
 
 ## Simplifications chosen (tell me if any is unacceptable)
 

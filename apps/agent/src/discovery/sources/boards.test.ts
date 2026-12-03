@@ -10,13 +10,16 @@ import {
   diceBoard,
   hiringCafeBoard,
   jobgetherBoard,
+  jobgetherSiteBoard,
   parseBuiltInItem,
   parseCareerSiteItem,
   parseDiceItem,
   parseHiringCafeItem,
+  parseJobgetherInventoryItem,
   parseJobgetherItem,
   parseWellfoundItem,
   parseYcJob,
+  titleMatchesPhrase,
   wellfoundBoard,
   YC_REMOTE_JOBS_URL,
   ycombinatorBoard,
@@ -59,7 +62,22 @@ describe("inputs", () => {
         input: { startUrls: [YC_REMOTE_JOBS_URL], maxItems: 50 },
       },
     ]);
-    const jobgether = jobgetherBoard.searches(context());
+    vi.useFakeTimers({ now, toFake: ["Date"] });
+    expect(jobgetherBoard.searches(context())).toEqual([
+      {
+        label: "all phrases",
+        input: {
+          schemaVersion: "nomad-agent-simple-inventory-search-v2",
+          queries: DEFAULT_SEARCH_SETTINGS.queries,
+          locationTypes: ["remote"],
+          postedWithin: "25h",
+          maxItems: 50 * DEFAULT_SEARCH_SETTINGS.queries.length,
+          dedupe: { enabled: false, key: "" },
+        },
+      },
+    ]);
+    vi.useRealTimers();
+    const jobgether = jobgetherSiteBoard.searches(context());
     expect(jobgether).toHaveLength(DEFAULT_SEARCH_SETTINGS.queries.length);
     expect(jobgether[0]).toMatchObject({
       label: '"Applied AI Engineer"',
@@ -218,6 +236,119 @@ describe("Jobgether", () => {
     // An "EMEA" list of ~130 country codes restricts nothing useful.
     const emea = Array.from({ length: 130 }, (_, i) => `C${i}`);
     expect(parseJobgetherItem({ ...item, locations: emea })?.regions).toEqual([]);
+  });
+});
+
+describe("Jobgether (stored copy)", () => {
+  const row = (over: Record<string, unknown> = {}) => ({
+    schemaVersion: "nomad-agent-job-row-v6",
+    source: "jobgether",
+    id: "6b10e2fa1870ab7f4cee7578",
+    url: "https://jobgether.com/offer/6b10e2fa1870ab7f4cee7578-senior-applied-ai-engineer",
+    title: "Senior Applied AI Engineer, Voice Agents",
+    company: "Larkspur Health",
+    locations: ["Europe"],
+    countryCodes: ["DE", "HU"],
+    applicantLocations: ["DE", "HU", "PL"],
+    postedAt: "2026-12-03",
+    description: "Give our agents a voice.",
+    descriptionHtml: "<p>Give our agents a <b>voice</b>.</p>",
+    workType: "remote",
+    salary: "120000-150000 EUR",
+    employmentTypes: ["Full-time"],
+    sourceFacts: { experienceLevel: "Senior (5-10 years)" },
+    ...over,
+  });
+
+  it("maps rows: applicant countries as regions, yearly pay, same offer ids as the site", () => {
+    expect(parseJobgetherInventoryItem(row())).toMatchObject({
+      source: "jobgether",
+      externalId: "6b10e2fa1870ab7f4cee7578",
+      applyUrl: null,
+      remote: true,
+      regions: ["Germany", "Hungary", "Poland"],
+      salaryMin: 120_000,
+      salaryMax: 150_000,
+      salaryCurrency: "EUR",
+      salaryPeriod: "year",
+      salaryText: "120000-150000 EUR",
+      seniority: "Senior (5-10 years)",
+      employmentType: "Full-time",
+      postedAt: new Date("2026-12-03T00:00:00Z"),
+      description: "Give our agents a **voice**.",
+    });
+    // No stated period: small figures aren't taken as yearly.
+    expect(parseJobgetherInventoryItem(row({ salary: "45-60 USD" }))).toMatchObject({
+      salaryMin: null,
+      salaryText: "45-60 USD",
+    });
+    expect(parseJobgetherInventoryItem(row({ url: "javascript:x" }))).toBeNull();
+  });
+
+  it("keeps titles that hold every word of a phrase", () => {
+    const phrases = ["AI Engineer", "Tech Lead"];
+    expect(titleMatchesPhrase("Senior Applied AI Engineer, Voice Agents", phrases)).toBe(true);
+    expect(titleMatchesPhrase("Tech Lead (m/w/d)", phrases)).toBe(true);
+    expect(titleMatchesPhrase("Civil Engineer", phrases)).toBe(false);
+    expect(titleMatchesPhrase("Account Executive, AI", phrases)).toBe(false);
+  });
+
+  it("drops off-topic rows, and falls back to the site search when the actor fails", async () => {
+    const actors: string[] = [];
+    const rows = [row(), row({ id: "6b10e2fa1870ab7f4cee7579", title: "Account Executive" })];
+    const working: ApifyRunner = async (actorId) => {
+      actors.push(actorId);
+      return { items: rows, costUsd: 0.001, status: "SUCCEEDED" };
+    };
+    const ok = await createActorSource(jobgetherBoard, working).fetch(context({ maxUsd: 1 }));
+    expect(actors).toEqual(["nomad-agent/jobgether-scraper"]);
+    expect(ok.postings.map((p) => p.title)).toEqual(["Senior Applied AI Engineer, Voice Agents"]);
+    expect(ok.partial).toBeUndefined();
+
+    // The stored copy is down: the site search reads the board instead, as a note.
+    actors.length = 0;
+    const siteItem = {
+      offerId: "6af6aeb2081ddfee5005a119",
+      title: "Staff AI Engineer",
+      company: "Clearer.io",
+      remoteScope: "Remote",
+      canonicalUrl: "https://jobgether.com/offer/6af6aeb2081ddfee5005a119-staff-ai-engineer",
+      description: "Build agents.",
+    };
+    const inventoryDown: ApifyRunner = async (actorId) => {
+      actors.push(actorId);
+      if (actorId === "nomad-agent/jobgether-scraper") {
+        throw new SourceError("Apify run r1 failed: InventoryUnavailable");
+      }
+      return { items: [siteItem], costUsd: 0.005, status: "SUCCEEDED" };
+    };
+    const fellBack = await createActorSource(jobgetherBoard, inventoryDown).fetch(
+      context({ maxUsd: 1 }),
+    );
+    expect(actors[0]).toBe("nomad-agent/jobgether-scraper");
+    expect(actors.slice(1).every((a) => a === "automation-lab/jobgether-remote-jobs-scraper")).toBe(
+      true,
+    );
+    expect(fellBack.postings.map((p) => p.externalId)).toEqual(["6af6aeb2081ddfee5005a119"]);
+    expect(fellBack.failures).toEqual([]);
+    expect(fellBack.partial).toContain("read with automation-lab/jobgether-remote-jobs-scraper");
+
+    // Both down: one error naming both. A 402 doesn't try the other actor.
+    const bothDown: ApifyRunner = async (actorId) => {
+      throw new SourceError(`Apify run of ${actorId} failed`);
+    };
+    await expect(
+      createActorSource(jobgetherBoard, bothDown).fetch(context({ maxUsd: 1 })),
+    ).rejects.toThrow(/nomad-agent.*fallback: .*automation-lab/);
+    actors.length = 0;
+    const broke: ApifyRunner = async (actorId) => {
+      actors.push(actorId);
+      throw new SourceError("Apify refused the run (402: usage limit or plan exhausted)");
+    };
+    await expect(
+      createActorSource(jobgetherBoard, broke).fetch(context({ maxUsd: 1 })),
+    ).rejects.toThrow("402");
+    expect(actors).toEqual(["nomad-agent/jobgether-scraper"]);
   });
 });
 
@@ -477,7 +608,7 @@ describe("actor sources", () => {
     expect(yc.partial).toBeUndefined();
     // The actor said nothing matched (a FAILED run taken as empty): a quiet window, no problem.
     const confirmed: ApifyRunner = async () => ({ items: [], costUsd: 0.005, status: "FAILED" });
-    const jobgether = await createActorSource(jobgetherBoard, confirmed).fetch(
+    const jobgether = await createActorSource(jobgetherSiteBoard, confirmed).fetch(
       context({ maxUsd: 1 }),
     );
     expect(jobgether.failures).toEqual([]);
@@ -509,7 +640,9 @@ describe("actor sources", () => {
       return { items: [], costUsd: 0.005, status: "SUCCEEDED" };
     };
     const total = DEFAULT_SEARCH_SETTINGS.queries.length;
-    const outcome = await createActorSource(jobgetherBoard, runner).fetch(context({ maxUsd: 1 }));
+    const outcome = await createActorSource(jobgetherSiteBoard, runner).fetch(
+      context({ maxUsd: 1 }),
+    );
     expect(calls).toHaveLength(total + 2);
     expect(calls.every((t) => t === 90)).toBe(true);
     const first = `"${DEFAULT_SEARCH_SETTINGS.queries[0]}"`;
@@ -532,7 +665,9 @@ describe("actor sources", () => {
       if (attempt === 2) throw new SourceError("Apify run r2 failed");
       return { items: [], costUsd: 0.005, status: "SUCCEEDED" };
     };
-    const retried = await createActorSource(jobgetherBoard, flaky).fetch(context({ maxUsd: 1 }));
+    const retried = await createActorSource(jobgetherSiteBoard, flaky).fetch(
+      context({ maxUsd: 1 }),
+    );
     expect(retried.costUsd).toBeCloseTo(0.005 * total);
     expect(retried.failures).toEqual([`${first}: Apify run r2 failed`]);
     expect(retried.providerRuns).toEqual([
@@ -556,11 +691,11 @@ describe("actor sources", () => {
       return { items: [], costUsd: 0.01 };
     };
     const outcome = await createActorSource(hiringCafeBoard, slow).fetch(
-      context({ maxUsd: 1, deadline: new Date(start + 10 * 60_000) }),
+      context({ maxUsd: 1, deadline: new Date(start + 5 * 60_000) }),
     );
-    // 600 s left: the actor's 600 s timeout is cut to leave room for the runner's own wait. Two
+    // 300 s left: the actor's 240 s timeout is cut to leave room for the runner's own wait. Two
     // searches start together (HiringCafe runs two at a time), then the time is up.
-    expect(timeouts).toEqual([480, 480]);
+    expect(timeouts).toEqual([180, 180]);
     const total = DEFAULT_SEARCH_SETTINGS.queries.length;
     expect(outcome.failures).toEqual([
       `time limit reached, ${total - 2} of ${total} searches not run`,

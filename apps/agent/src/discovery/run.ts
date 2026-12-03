@@ -49,6 +49,9 @@ export const SOURCE_TIME_LIMIT_MS = 20 * 60_000;
 
 export const BACKFILL_DAYS = [7, 30] as const;
 
+/** Apify run ids kept per source and run: every search's (33 LinkedIn searches by default). */
+const MAX_PROVIDER_RUNS = 200;
+
 export type DiscoveryTriggerInput = {
   trigger: DiscoveryTrigger;
   /** Manual backfill: look this many days back and allow the sources' raised caps. */
@@ -238,7 +241,7 @@ export async function runDiscoverySources(
         costUsd: outcome.costUsd,
         since: since.toISOString(),
         ...(outcome.providerRuns?.length
-          ? { providerRuns: outcome.providerRuns.slice(0, 20) }
+          ? { providerRuns: outcome.providerRuns.slice(0, MAX_PROVIDER_RUNS) }
           : {}),
         ...(outcome.partial && outcome.doneSearches?.length
           ? { doneSearches: outcome.doneSearches }
