@@ -267,6 +267,15 @@ Goal: stop opening dead listings. Detection is deterministic per site, built onl
 - [x] `pdf` source kind linked to the stored file; chip in the chat and "Open PDF" on the job page
 - [x] Verified live with the real model (2026-12-02): PDF read as a `pdf` source, assessment saved, chip and "Open PDF" serve the file
 
+### Apify partial runs (2026-12-03)
+
+Production analysis: LinkedIn partial on every run since 2026-11-18 (stuck on its one-week window, 5–9 of 33 searches per run), Built In timing out at 5 min in about half the runs.
+
+- [x] Per-search cursors for Apify boards (`doneSearches` → `searchSince`), stalest searches first
+- [x] LinkedIn: three searches at a time; 1-day window up to a 26 h gap
+- [x] Built In: 10 min actor timeout
+- [ ] Verified live on Fly: LinkedIn back to `ok` within a few scheduled runs
+
 ## Simplifications chosen (tell me if any is unacceptable)
 
 1. **Reconnect across agent-server restarts** would need Redis (shared event cache). Plan: in-process cache — browser refresh/reconnect works; after a server restart the run is marked interrupted with partial results kept, and you re-ask. Redis can be added later without redesign.

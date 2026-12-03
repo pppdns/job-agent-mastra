@@ -340,6 +340,9 @@ export const builtInBoard: ActorBoard = {
   id: "builtin",
   actorId: "solidcode/builtin-scraper",
   prices: pricesOf(0.00107, 0.00005),
+  // One run reads every phrase in turn (25 each, with descriptions): 11 phrases ran into the
+  // default 5 min in about half the runs (Nov 2026). The source's 20 min limit still caps it.
+  timeoutSecs: 600,
   searches: ({ settings, since, backfill }) => [
     {
       label: "all phrases",

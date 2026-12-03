@@ -21,7 +21,8 @@ import type { ActorPrices, ApifyRunner } from "./apify";
 // A board read through an Apify Store actor: a pure input builder (one actor run per search),
 // a pure item parser, and this loop. Runs go one by one (or a few at a time, `concurrency`) until
 // the source's per-run cap is spent; a failed search never loses the others, a bad key or an
-// exhausted account stops the source.
+// exhausted account stops the source. The stalest searches (`searchSince`) go first, so searches
+// a time limit cut off last time aren't the ones cut off again.
 
 export type ActorSearch = {
   /** Shown in failures, e.g. `"AI Engineer"`. */
@@ -74,13 +75,18 @@ export function createActorSource(board: ActorBoard, runActor: ApifyRunner | nul
     unavailable: () => (runActor ? null : "APIFY_API_KEY is not set"),
     async fetch(context): Promise<FetchOutcome> {
       if (!runActor) throw new SourceError("APIFY_API_KEY is not set");
-      const searches = board.searches(context);
+      const sinceOf = (search: ActorSearch) =>
+        (context.searchSince?.[search.label] ?? context.since).getTime();
+      // Stable: searches with the same start keep the board's order.
+      const searches = board.searches(context).sort((a, b) => sinceOf(a) - sinceOf(b));
       const byId = new Map<string, PostingInput>();
       let invalid = 0;
       let costUsd = 0;
       const failures: string[] = [];
       const notes: string[] = [];
       let succeeded = 0;
+      /** Searches that ran (succeeded, or stopped early with items): see `doneSearches`. */
+      let done: string[] = [];
       let returned = 0;
       /** Searches the actor itself said matched nothing (`emptyRunError`): a quiet window. */
       let emptyByActor = 0;
@@ -115,6 +121,10 @@ export function createActorSource(board: ActorBoard, runActor: ApifyRunner | nul
         }
         if (result.partial) failures.push(`${search.label}: ${result.partial}`);
         else succeeded += 1;
+        // A run that timed out after returning items read its window as far as it could; asking
+        // the same window again would time out again (LinkedIn's one-week window, Nov 2026), so it
+        // continues from this run like a search that finished.
+        if (!result.partial || result.items.length > 0) done.push(search.label);
         returned += result.items.length;
         if (result.status === "FAILED") emptyByActor += 1;
         for (const raw of result.items) {
@@ -211,6 +221,7 @@ export function createActorSource(board: ActorBoard, runActor: ApifyRunner | nul
         emptyByActor === 0
       ) {
         failures.push(`every search came back empty (${searches.length} searches)`);
+        done = [];
       }
       if (succeeded === 0 && byId.size === 0 && failures.length > 0) {
         throw new SourceError(`no search succeeded (${failures[0]})`);
@@ -224,6 +235,7 @@ export function createActorSource(board: ActorBoard, runActor: ApifyRunner | nul
         failures,
         raw: raws.items(),
         providerRuns,
+        doneSearches: done,
       };
     },
   };

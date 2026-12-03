@@ -57,7 +57,12 @@ type Stub = JobSource & { contexts: FetchContext[] };
 
 function stub(
   id: DiscoverySource,
-  behaviour: (c: FetchContext) => Promise<{ postings: PostingInput[]; costUsd?: number }>,
+  behaviour: (c: FetchContext) => Promise<{
+    postings: PostingInput[];
+    costUsd?: number;
+    partial?: string;
+    doneSearches?: string[];
+  }>,
   options: { paid?: boolean; unavailable?: string } = {},
 ): Stub {
   const contexts: FetchContext[] = [];
@@ -69,7 +74,7 @@ function stub(
     async fetch(c) {
       contexts.push(c);
       const r = await behaviour(c);
-      return { postings: r.postings, invalid: 0, costUsd: r.costUsd ?? 0 };
+      return { invalid: 0, ...r, costUsd: r.costUsd ?? 0 };
     },
   };
 }
@@ -190,6 +195,39 @@ describe("runDiscoverySources", () => {
     expect(backfill?.backfill).toBe(true);
     expect(Date.now() - (backfill?.since.getTime() ?? 0)).toBeGreaterThan(29 * 86_400_000);
     expect(linkedin.contexts[2]?.maxUsd).toBeCloseTo(2);
+  });
+
+  it("continues each search that ran in a partial run from that run", async () => {
+    let call = 0;
+    const linkedin = stub("linkedin", async () => {
+      call += 1;
+      if (call === 3) return { postings: [], doneSearches: ["a", "b"] };
+      return {
+        postings: [],
+        partial: "time limit reached",
+        doneSearches: call === 1 ? ["a"] : ["b"],
+      };
+    });
+    const first = await run({ linkedin });
+    expect(linkedin.contexts[0]?.searchSince).toBeUndefined();
+    expect((await getDiscoveryRun(db, first.runId))?.sources[0]?.doneSearches).toEqual(["a"]);
+
+    const second = await run({ linkedin });
+    const firstStart = (await getDiscoveryRun(db, first.runId))?.startedAt.getTime() ?? 0;
+    expect(linkedin.contexts[1]?.searchSince).toEqual({ a: new Date(firstStart - 3_600_000) });
+
+    // "a" keeps its cursor from the first run, "b" moves to the second.
+    const third = await run({ linkedin });
+    const secondStart = (await getDiscoveryRun(db, second.runId))?.startedAt.getTime() ?? 0;
+    expect(linkedin.contexts[2]?.searchSince).toEqual({
+      a: new Date(firstStart - 3_600_000),
+      b: new Date(secondStart - 3_600_000),
+    });
+
+    // A good run moves the whole source past them, and stores no labels.
+    expect((await getDiscoveryRun(db, third.runId))?.sources[0]?.doneSearches).toBeUndefined();
+    await run({ linkedin });
+    expect(linkedin.contexts[3]?.searchSince).toBeUndefined();
   });
 
   it("runs daily boards once a day by default", async () => {

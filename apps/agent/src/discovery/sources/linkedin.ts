@@ -12,7 +12,7 @@ import { type ActorPrices, type ApifyRunner, RESULT_EVENT, START_EVENT } from ".
 // LinkedIn via the Apify actor `valig/linkedin-jobs-scraper` (pay per result; guest job search).
 // LinkedIn's guest data has no reliable remote flag (the workplace URL filter is ignored), so
 // remote stays unknown unless the location says so: the screen passes it and triage reads the
-// description. Searches run one by one until the source's per-run cap is spent.
+// description. Searches run three at a time until the source's per-run cap is spent.
 
 export const LINKEDIN_ACTOR = "valig/linkedin-jobs-scraper";
 
@@ -25,6 +25,14 @@ export const BACKFILL_USD_FACTOR = 4;
 /** Known ids sent as `skipJobId`, so re-asking a window (after a partial run) isn't billed. */
 const MAX_SKIP_IDS = 3_000;
 const HOUR_MS = 3_600_000;
+/**
+ * Gaps up to this many hours still read the past day, so one missed schedule fire (24 h since
+ * the last good run plus the 1 h overlap) doesn't widen it to a week: a one-week search takes
+ * about 4–5 min instead of under 1 (2026-11-18, which started a two-week run of partial runs).
+ */
+const DAY_WINDOW_HOURS = 26;
+/** Searches at a time: 33 (11 phrases × 3 places) one by one didn't fit the 20 min source limit. */
+const CONCURRENCY = 3;
 
 /**
  * LinkedIn's posting-age filter covering `since`. Only a backfill may ask for the past month:
@@ -34,7 +42,7 @@ const HOUR_MS = 3_600_000;
  */
 export function datePostedFor(since: Date, backfill: boolean, now: Date = new Date()): string {
   const hours = (now.getTime() - since.getTime()) / HOUR_MS;
-  if (hours <= 24) return "r86400";
+  if (hours <= DAY_WINDOW_HOURS) return "r86400";
   if (hours <= 24 * 7 || !backfill) return "r604800";
   return "r2592000";
 }
@@ -48,10 +56,14 @@ export type LinkedInSearch = {
   skipJobId: string[];
 };
 
-/** One actor input per query × location. */
+/** A search's label (failures, progress, `searchSince`). */
+export const linkedInLabel = (search: Pick<LinkedInSearch, "keywords" | "location">) =>
+  `"${search.keywords}" in ${search.location}`;
+
+/** One actor input per query × location, each with the posting window of its own `since`. */
 export function linkedInSearches(
   settings: SearchSettings,
-  context: Pick<FetchContext, "since" | "backfill" | "knownIds">,
+  context: Pick<FetchContext, "since" | "searchSince" | "backfill" | "knownIds">,
   now: Date = new Date(),
 ): LinkedInSearch[] {
   const { locations, limitPerSearch } = settings.sources.linkedin;
@@ -60,7 +72,11 @@ export function linkedInSearches(
     locations.map((location) => ({
       keywords,
       location,
-      datePosted: datePostedFor(context.since, context.backfill, now),
+      datePosted: datePostedFor(
+        context.searchSince?.[linkedInLabel({ keywords, location })] ?? context.since,
+        context.backfill,
+        now,
+      ),
       limit,
       titleExclude: settings.titleExclude,
       skipJobId: context.knownIds.slice(0, MAX_SKIP_IDS),
@@ -144,9 +160,10 @@ export function createLinkedInSource(runActor: ApifyRunner | null): JobSource {
       id: "linkedin",
       actorId: LINKEDIN_ACTOR,
       prices: LINKEDIN_PRICES,
+      concurrency: CONCURRENCY,
       searches: (context) =>
         linkedInSearches(context.settings, context).map((search) => ({
-          label: `"${search.keywords}" in ${search.location}`,
+          label: linkedInLabel(search),
           input: search,
         })),
       parse: parseLinkedInItem,

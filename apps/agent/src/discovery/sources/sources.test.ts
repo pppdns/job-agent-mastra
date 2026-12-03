@@ -165,11 +165,72 @@ describe("LinkedIn (Apify)", () => {
       skipJobId: ["1", "2"],
       titleExclude: s.titleExclude,
     });
+    expect(datePostedFor(new Date("2026-11-09T10:00:00Z"), false, now)).toBe("r86400");
+    expect(datePostedFor(new Date("2026-11-09T09:00:00Z"), false, now)).toBe("r604800");
     expect(datePostedFor(new Date("2026-11-05T00:00:00Z"), false, now)).toBe("r604800");
     expect(datePostedFor(new Date("2026-10-27T00:00:00Z"), false, now)).toBe("r604800");
     expect(datePostedFor(new Date("2026-10-11T00:00:00Z"), true, now)).toBe("r2592000");
     const backfill = linkedInSearches(s, { since: now, backfill: true, knownIds: [] }, now);
     expect(backfill[0]?.limit).toBe(200);
+  });
+
+  it("gives a search that ran in a partial run its own, narrower window", () => {
+    const now = new Date("2026-11-10T12:00:00Z");
+    const s = settings({ queries: ["AI Engineer"] });
+    const searches = linkedInSearches(
+      s,
+      {
+        since: new Date("2026-10-27T12:00:00Z"),
+        searchSince: { '"AI Engineer" in Budapest': new Date("2026-11-10T05:00:00Z") },
+        backfill: false,
+        knownIds: [],
+      },
+      now,
+    );
+    expect(searches.map((x) => [x.location, x.datePosted])).toEqual([
+      ["European Union", "r604800"],
+      ["United States", "r604800"],
+      ["Budapest", "r86400"],
+    ]);
+  });
+
+  it("runs the stalest searches first, three at a time, and reports the ones that ran", async () => {
+    const started: string[] = [];
+    const runner: ApifyRunner = async (_actor, input) => {
+      const { keywords, location } = input as { keywords: string; location: string };
+      started.push(`${keywords}/${location}`);
+      if (location === "Budapest" && keywords === "a") throw new SourceError("Apify run x failed");
+      if (keywords === "b" && location === "European Union") {
+        return { items: [], costUsd: 0.01, status: "TIMED-OUT", partial: "timed-out, kept 0" };
+      }
+      if (keywords === "b") {
+        return { items: items.slice(0, 1), costUsd: 0.01, status: "TIMED-OUT", partial: "kept 1" };
+      }
+      return { items: items.slice(0, 1), costUsd: 0.01, status: "SUCCEEDED" };
+    };
+    const fresh = new Date(Date.now() - 3_600_000);
+    const result = await createLinkedInSource(runner).fetch(
+      context({
+        settings: settings({ queries: ["a", "b"] }),
+        since: new Date(Date.now() - 7 * 86_400_000),
+        searchSince: { '"a" in European Union': fresh, '"a" in United States': fresh },
+      }),
+    );
+    // The four stale searches first (in board order), the two that ran last time after them.
+    expect(started.slice(0, 3).sort()).toEqual([
+      "a/Budapest",
+      "b/European Union",
+      "b/United States",
+    ]);
+    expect(started.slice(3).sort()).toEqual(["a/European Union", "a/United States", "b/Budapest"]);
+    // Failed and stalled-without-items searches didn't run; a timed-out one with items did.
+    expect(result.doneSearches?.sort()).toEqual([
+      '"a" in European Union',
+      '"a" in United States',
+      '"b" in Budapest',
+      '"b" in United States',
+    ]);
+    expect(result.partial).toBeDefined();
   });
 
   it("stops searching once the per-run cap is spent", async () => {
@@ -181,8 +242,9 @@ describe("LinkedIn (Apify)", () => {
     const result = await createLinkedInSource(runner).fetch(
       context({ settings: settings({ queries: ["a", "b", "c"] }), maxUsd: 0.5 }),
     );
-    expect(runs).toBe(2);
-    expect(result.costUsd).toBeCloseTo(0.6);
+    // One batch of three (each with a third of the cap), then the cap is spent.
+    expect(runs).toBe(3);
+    expect(result.costUsd).toBeCloseTo(0.9);
     expect(result.postings).toHaveLength(2);
     expect(result.partial).toContain("spend cap reached");
     expect(result.failures).toEqual([]);
@@ -198,10 +260,12 @@ describe("LinkedIn (Apify)", () => {
     const result = await createLinkedInSource(runner).fetch(
       context({ settings: settings({ queries: ["a", "b", "c"] }) }),
     );
-    expect(runs).toBe(2);
+    // The cooldown stops the source after the batch it came in.
+    expect(runs).toBe(3);
     expect(result.postings).toHaveLength(2);
     expect(result.failures).toEqual([
       '"a" in United States: api.apify.com is rate limiting (asked to wait 300 s)',
+      '"a" in Budapest: api.apify.com is rate limiting (asked to wait 300 s)',
     ]);
   });
 
