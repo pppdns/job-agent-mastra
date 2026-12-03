@@ -214,11 +214,12 @@ export function parseJobgetherItem(raw: unknown): PostingInput | null {
 }
 
 /**
- * Jobgether (`automation-lab/jobgether-remote-jobs-scraper`): remote jobs only, one run per
- * phrase with full details, posted within whole days since the last good run. $0.005 per run plus
- * about $0.07 per 1,000 jobs.
+ * Jobgether's own site search (`automation-lab/jobgether-remote-jobs-scraper`): remote jobs only,
+ * one run per phrase with full details, posted within whole days since the last good run. $0.005
+ * per run plus about $0.07 per 1,000 jobs. Since 2026-12-03 Jobgether answers it with an access
+ * challenge (direct and through proxies), so it's only the fallback of `jobgetherBoard`.
  */
-export const jobgetherBoard: ActorBoard = {
+export const jobgetherSiteBoard: ActorBoard = {
   id: "jobgether",
   actorId: "automation-lab/jobgether-remote-jobs-scraper",
   // Its own event names (not Apify's default ones).
@@ -240,6 +241,100 @@ export const jobgetherBoard: ActorBoard = {
       },
     })),
   parse: parseJobgetherItem,
+};
+
+/** "144000-151000 USD" → a yearly range (Jobgether states no period; small figures aren't yearly). */
+function inventoryPay(text: string | null) {
+  const m = text?.match(/^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s+([A-Z]{3})$/);
+  if (!m) return null;
+  const min = Number(m[1]);
+  const max = Number(m[2]);
+  return min >= 10_000 && max >= min ? { min, max, currency: m[3] as string } : null;
+}
+
+/** One `nomad-agent/jobgether-scraper` row (schema `nomad-agent-job-row-v6`) as a posting. */
+export function parseJobgetherInventoryItem(raw: unknown): PostingInput | null {
+  const item = obj(raw);
+  const id = str(item.id, 100);
+  const url = httpUrl(item.url);
+  if (!id || !url) return null;
+  const remote = workplace(str(item.workType, 40));
+  // Where an applicant may live (codes), else where the job is.
+  const codes = strings(item.applicantLocations);
+  const places = [...new Set((codes.length ? codes : strings(item.locations)).map(placeName))];
+  const salaryText = str(item.salary, 200);
+  const pay = inventoryPay(salaryText);
+  const html = typeof item.descriptionHtml === "string" ? item.descriptionHtml : "";
+  const facts = obj(item.sourceFacts);
+  return posting({
+    source: "jobgether",
+    externalId: id,
+    url,
+    applyUrl: null,
+    title: str(item.title) ?? "",
+    company: str(item.company, 200) ?? "",
+    location: places.join(" / ").slice(0, 300) || (remote ? "Remote" : null),
+    remote,
+    regions: remote ? broadOrList(places) : [],
+    salaryMin: pay?.min ?? null,
+    salaryMax: pay?.max ?? null,
+    salaryCurrency: pay?.currency ?? null,
+    salaryPeriod: pay ? "year" : undefined,
+    salaryText,
+    seniority: str(facts.experienceLevel, 100),
+    employmentType: strings(item.employmentTypes).join(", ") || null,
+    postedAt: date(item.postedAt),
+    description: html
+      ? htmlToText(html)
+      : plainMarkdown(typeof item.description === "string" ? item.description : ""),
+  });
+}
+
+const words = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}+#]+/gu) ?? []);
+
+/** The title holds every word of one search phrase ("Senior AI Engineer" for "AI Engineer"). */
+export function titleMatchesPhrase(title: string, phrases: readonly string[]) {
+  const have = words(title);
+  return phrases.some((phrase) => {
+    const want = [...words(phrase)];
+    return want.length > 0 && want.every((w) => have.has(w));
+  });
+}
+
+/**
+ * Jobgether (`nomad-agent/jobgether-scraper`): a search over the actor's own stored copy of
+ * Jobgether, so Jobgether's access challenge doesn't reach it. One run for every phrase, remote
+ * only, posted within the hours since `since`; $0.0001 per job. Same offer ids as the site search
+ * (its fallback). Its phrases match descriptions too (318 jobs in a day, 25 with a phrase in the
+ * title, checked 2026-12-03), so only titles holding a phrase are kept, like the site search.
+ * The actor's own repeat filter (`dedupe`) is off: a window asked again must come back whole.
+ * It had a two-day outage on 2026-11-14 ("InventoryUnavailable"); the fallback covers that.
+ */
+export const jobgetherBoard: ActorBoard = {
+  id: "jobgether",
+  actorId: "nomad-agent/jobgether-scraper",
+  prices: pricesOf(0.0001, 0.00005),
+  timeoutSecs: 180,
+  searches: ({ settings, since }) => [
+    {
+      label: "all phrases",
+      input: {
+        schemaVersion: "nomad-agent-simple-inventory-search-v2",
+        queries: settings.queries,
+        locationTypes: ["remote"],
+        postedWithin: `${Math.max(1, Math.ceil((Date.now() - since.getTime()) / 3_600_000))}h`,
+        // Every phrase's share in one run (the actor's limit is 3,000).
+        maxItems: Math.min(
+          3_000,
+          settings.sources.jobgether.limitPerSearch * settings.queries.length,
+        ),
+        dedupe: { enabled: false, key: "" },
+      },
+    },
+  ],
+  parse: parseJobgetherInventoryItem,
+  keep: (posting, { settings }) => titleMatchesPhrase(posting.title, settings.queries),
+  fallback: jobgetherSiteBoard,
 };
 
 // --- Dice ------------------------------------------------------------------------------------
@@ -481,8 +576,10 @@ export const hiringCafeBoard: ActorBoard = {
   id: "hiringcafe",
   actorId: "memo23/apify-hiring-cafe-scraper",
   prices: pricesOf(0.00125, 0.005),
-  timeoutSecs: 600,
-  // ~3 min per phrase: one by one, 7 phrases ran into the source's 20 min limit.
+  // A phrase takes ~30 s (Dec 2026; 2.5–4 min in Nov). Some runs stall with no items until the
+  // timeout ("Tech Lead", 2026-12-03: 10 min, 0 items): cut short and run once more.
+  timeoutSecs: 240,
+  retryStalledRuns: true,
   concurrency: 2,
   searches: ({ settings, since }) =>
     settings.queries.map((keyword) => ({

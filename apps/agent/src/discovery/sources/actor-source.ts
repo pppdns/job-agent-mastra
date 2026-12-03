@@ -58,6 +58,16 @@ export type ActorBoard = {
    * `timeoutSecs`, so a stall costs little time.
    */
   retryStalledRuns?: boolean;
+  /**
+   * Drops valid items that aren't about the searched phrases, before screening (for actors whose
+   * matching is much broader than the board's own search).
+   */
+  keep?(posting: PostingInput, context: FetchContext): boolean;
+  /**
+   * Another actor for the same board, used when this one fails as a whole (every search failed,
+   * or the board blocked it). Its postings must use the same ids. Not after a 401/402.
+   */
+  fallback?: ActorBoard;
 };
 
 const RUN_TIMEOUT_SECS = 300;
@@ -69,6 +79,37 @@ const RUNNER_SLACK_SECS = 120;
 const MIN_SEARCHES_FOR_EMPTY = 3;
 
 export function createActorSource(board: ActorBoard, runActor: ApifyRunner | null): JobSource {
+  const primary = actorSource(board, runActor);
+  const backup = board.fallback;
+  if (!backup) return primary;
+  const fallback = actorSource(backup, runActor);
+  return {
+    ...primary,
+    async fetch(context) {
+      try {
+        return await primary.fetch(context);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "failed";
+        const accountProblem = /401|402/.test(message);
+        const noTime = timeLeftMs(context) < MIN_SEARCH_SECS * 1_000;
+        if (context.signal?.aborted || accountProblem || noTime) throw error;
+        let outcome: FetchOutcome;
+        try {
+          outcome = await fallback.fetch(context);
+        } catch (second) {
+          if (context.signal?.aborted) throw second;
+          const why = second instanceof Error ? second.message : "failed";
+          throw new SourceError(`${message.slice(0, 200)}; fallback: ${why.slice(0, 200)}`);
+        }
+        // A note, not a failure: the board was read. Shown on /discovery, not emailed.
+        const note = `${board.actorId} failed (${message.slice(0, 150)}), read with ${backup.actorId}`;
+        return { ...outcome, partial: [note, outcome.partial].filter(Boolean).join("; ") };
+      }
+    },
+  };
+}
+
+function actorSource(board: ActorBoard, runActor: ApifyRunner | null): JobSource {
   return {
     id: board.id,
     paid: true,
@@ -81,6 +122,8 @@ export function createActorSource(board: ActorBoard, runActor: ApifyRunner | nul
       const searches = board.searches(context).sort((a, b) => sinceOf(a) - sinceOf(b));
       const byId = new Map<string, PostingInput>();
       let invalid = 0;
+      /** Valid items `keep` dropped. */
+      let offTopic = 0;
       let costUsd = 0;
       const failures: string[] = [];
       const notes: string[] = [];
@@ -119,11 +162,13 @@ export function createActorSource(board: ActorBoard, runActor: ApifyRunner | nul
             datasetId: result.datasetId,
           });
         }
-        if (result.partial) failures.push(`${search.label}: ${result.partial}`);
-        else succeeded += 1;
-        // A run that timed out after returning items read its window as far as it could; asking
-        // the same window again would time out again (LinkedIn's one-week window, Nov 2026), so it
-        // continues from this run like a search that finished.
+        if (!result.partial) succeeded += 1;
+        // A run that stopped early after returning items read its window as far as it could;
+        // asking the same window again would time out again (LinkedIn's one-week window, Nov
+        // 2026). So it continues from this run like a search that finished, and it's a note
+        // (shown, not emailed), not a failure. A run that stopped with nothing is a failure.
+        else if (result.items.length > 0) notes.push(`${search.label}: ${result.partial}`);
+        else failures.push(`${search.label}: ${result.partial}`);
         if (!result.partial || result.items.length > 0) done.push(search.label);
         returned += result.items.length;
         if (result.status === "FAILED") emptyByActor += 1;
@@ -135,6 +180,10 @@ export function createActorSource(board: ActorBoard, runActor: ApifyRunner | nul
             continue;
           }
           raws.valid(raw);
+          if (board.keep && !board.keep(posting, context)) {
+            offTopic += 1;
+            continue;
+          }
           if (board.onePerTitle) {
             const key = `${companyKey(posting.company)}|${normalizeText(posting.title)}`;
             const pass = screenPosting(context.settings, posting).pass;
@@ -226,6 +275,7 @@ export function createActorSource(board: ActorBoard, runActor: ApifyRunner | nul
       if (succeeded === 0 && byId.size === 0 && failures.length > 0) {
         throw new SourceError(`no search succeeded (${failures[0]})`);
       }
+      if (offTopic > 0) console.info(`${board.id}: ${offTopic} items dropped as off-topic`);
       const partial = [...failures, ...notes];
       return {
         postings: [...byId.values()],
