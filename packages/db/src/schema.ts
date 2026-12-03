@@ -378,6 +378,8 @@ export type SourceRunResult = {
   since?: string;
   /** Apify runs of this source in this run (one per search), to look up their datasets. */
   providerRuns?: { label: string; runId: string; datasetId: string }[];
+  /** Searches of a partial run that ran (labels): the next run continues each from this run. */
+  doneSearches?: string[];
 };
 
 export const RAW_ITEM_KINDS = ["invalid", "sample"] as const;

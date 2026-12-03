@@ -1,6 +1,7 @@
 import {
   currentPreferences,
   type Db,
+  type DiscoveryRun,
   type DiscoveryTrigger,
   discoveryRunsSince,
   finishDiscoveryRun,
@@ -192,6 +193,7 @@ export async function runDiscoverySources(
     const since = new Date(
       backfill || !lastOk ? floor : Math.max(floor, lastOk.getTime() - CURSOR_OVERLAP_MS),
     );
+    const searchSince = backfill ? undefined : searchCursors(recent, runId, id, since);
 
     progress.source(id);
     try {
@@ -203,6 +205,7 @@ export async function runDiscoverySources(
       const outcome = await source.fetch({
         settings,
         since,
+        searchSince,
         backfill,
         knownIds,
         maxUsd,
@@ -237,6 +240,9 @@ export async function runDiscoverySources(
         ...(outcome.providerRuns?.length
           ? { providerRuns: outcome.providerRuns.slice(0, 20) }
           : {}),
+        ...(outcome.partial && outcome.doneSearches?.length
+          ? { doneSearches: outcome.doneSearches }
+          : {}),
       });
       if (outcome.raw) {
         // Diagnostics only: losing them never fails the source.
@@ -258,6 +264,31 @@ export async function runDiscoverySources(
   }
   await progress.flush();
   return results;
+}
+
+/**
+ * Per-search starts later than the source's `since`: each search that ran in a partial run (newer
+ * than the last good one) continues from the newest such run, with the same overlap. Without
+ * them a source whose searches never all fit in its time keeps asking its oldest window, which
+ * makes every search slower (LinkedIn, 2026-11-18 to 12-03: stuck on its one-week window).
+ */
+export function searchCursors(
+  runs: DiscoveryRun[],
+  runId: string,
+  source: DiscoverySource,
+  since: Date,
+): Record<string, Date> | undefined {
+  const cursors: Record<string, Date> = {};
+  for (const run of runs) {
+    if (run.id === runId) continue;
+    const result = run.sources.find((s) => s.source === source);
+    const start = run.startedAt.getTime() - CURSOR_OVERLAP_MS;
+    if (start <= since.getTime()) continue;
+    for (const label of result?.doneSearches ?? []) {
+      if (start > (cursors[label]?.getTime() ?? 0)) cursors[label] = new Date(start);
+    }
+  }
+  return Object.keys(cursors).length > 0 ? cursors : undefined;
 }
 
 /** Ends the run: failed when every source that ran failed, otherwise completed. */

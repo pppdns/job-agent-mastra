@@ -5,6 +5,12 @@ export type FetchContext = {
   settings: SearchSettings & { preferences?: Preferences };
   /** Ask for postings published since this date. */
   since: Date;
+  /**
+   * Later starts for single searches (by label), for sources that run one search at a time:
+   * searches that ran in a partial run since the last good one continue from that run, so one
+   * slow search can't hold every other search's window open. Missing labels use `since`.
+   */
+  searchSince?: Record<string, Date>;
   /** Set for a manual backfill: the source may read deeper and spend more. */
   backfill: boolean;
   /** Board ids already stored (paid sources skip them). */
@@ -40,6 +46,8 @@ export type FetchOutcome = {
   raw?: RawItems;
   /** The Apify runs behind this outcome (their datasets stay in Apify for its retention time). */
   providerRuns?: ProviderRun[];
+  /** Labels of the searches that ran (a partial run stores them for `searchSince`). */
+  doneSearches?: string[];
 };
 
 export type RawItems = { invalid: unknown[]; sample: unknown[] };
