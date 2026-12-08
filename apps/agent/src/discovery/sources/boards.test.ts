@@ -490,9 +490,9 @@ describe("Company career sites", () => {
     title: "Senior Forward Deployed AI Engineer",
     organization: "Fernhollow AI GmbH",
     url: "https://fernhollow.jobs.personio.com/job/2882669",
-    locations_derived: ["Karlsruhe, Baden-Württemberg, Germany"],
+    locations_normalized: ["Karlsruhe, Baden-Württemberg, Germany"],
     ai_work_arrangement: "Remote OK",
-    ai_remote_location_derived: ["Germany"],
+    ai_remote_location_normalized: ["Germany"],
     ai_salary_currency: "EUR",
     ai_salary_min_value: 75_000,
     ai_salary_max_value: 95_000,
@@ -528,6 +528,22 @@ describe("Company career sites", () => {
     expect(parseCareerSiteItem({ ...item, url: "ftp://x" })).toBeNull();
   });
 
+  it("still reads the deprecated *_derived location fields (removed by the vendor 2027-02-22)", () => {
+    const { locations_normalized, ai_remote_location_normalized, ...rest } = item;
+    const legacy = {
+      ...rest,
+      locations_derived: ["Karlsruhe, Baden-Württemberg, Germany"],
+      ai_remote_location_derived: ["Germany"],
+    };
+    expect(parseCareerSiteItem(legacy)).toMatchObject({
+      regions: ["Germany"],
+      location: "Remote (Germany)",
+    });
+    expect(parseCareerSiteItem({ ...legacy, ai_work_arrangement: "Hybrid" })).toMatchObject({
+      location: "Karlsruhe, Baden-Württemberg, Germany",
+    });
+  });
+
   it("asks for remote roles by title without agencies or Jobgether, one posting per title", async () => {
     expect(careerSitesBoard.searches(context())[0]?.input).toMatchObject({
       limit: 200,
@@ -539,13 +555,13 @@ describe("Company career sites", () => {
     });
     // The same role listed once per office becomes one posting: an eligible office wins over an
     // earlier one the screen would drop.
-    const india = { ...item, id: 1, ai_remote_location_derived: ["India"] };
-    const eu = { ...item, ai_remote_location_derived: ["European Union"] };
+    const india = { ...item, id: 1, ai_remote_location_normalized: ["India"] };
+    const eu = { ...item, ai_remote_location_normalized: ["European Union"] };
     const runner: ApifyRunner = async () => ({
       items: [
         india,
         eu,
-        { ...item, id: 2, locations_derived: ["Berlin"] },
+        { ...item, id: 2, locations_normalized: ["Berlin, Berlin, Germany"] },
         { ...item, id: 3, title: "Other" },
       ],
       costUsd: 0.4,
