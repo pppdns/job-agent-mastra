@@ -104,6 +104,31 @@ describe("We Work Remotely", () => {
     });
     expect(parseWwrItem({ title: "No company", link: "https://weworkremotely.com/x" })).toBeNull();
     expect(parseWwrItem({ title: "A: B", link: "https://evil.example/remote-jobs/a" })).toBeNull();
+    expect(
+      parseWwrItem({
+        title: "A: B",
+        link: "https://weworkremotely.com.evil.example/remote-jobs/a",
+      }),
+    ).toBeNull();
+  });
+
+  it("ignores the utm parameters the feed's links carry (since 2026-12-05)", () => {
+    const tagged =
+      "?utm_source=rss&utm_medium=feed&utm_campaign=remote-full-stack-programming-jobs";
+    const job = "https://weworkremotely.com/remote-jobs/acme-staff-engineer";
+    const expected = { externalId: "acme-staff-engineer", url: job, company: "Acme" };
+    expect(
+      parseWwrItem({ title: "Acme: Staff Engineer", guid: job, link: `${job}${tagged}` }),
+    ).toMatchObject(expected);
+    // Without a guid the link alone still works.
+    expect(
+      parseWwrItem({ title: "Acme: Staff Engineer", link: `${job}${tagged}#x` }),
+    ).toMatchObject(expected);
+    // The third fixture item has a utm-tagged link and no guid.
+    expect(parseWwrItem(items[2])).toMatchObject({
+      externalId: "saltmarsh-studio-backend-engineer",
+      url: "https://weworkremotely.com/remote-jobs/saltmarsh-studio-backend-engineer",
+    });
   });
 
   it("reads each configured category, skipping malformed slugs", async () => {
