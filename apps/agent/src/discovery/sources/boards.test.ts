@@ -544,6 +544,21 @@ describe("Company career sites", () => {
     });
   });
 
+  it("prefers the *_normalized fields when an item carries both generations", () => {
+    const both = {
+      ...item,
+      locations_derived: ["Old Place, Old Region, Germany"],
+      ai_remote_location_derived: ["Old Region"],
+    };
+    expect(parseCareerSiteItem(both)).toMatchObject({
+      regions: ["Germany"],
+      location: "Remote (Germany)",
+    });
+    expect(parseCareerSiteItem({ ...both, ai_work_arrangement: "Hybrid" })).toMatchObject({
+      location: "Karlsruhe, Baden-Württemberg, Germany",
+    });
+  });
+
   it("asks for remote roles by title without agencies or Jobgether, one posting per title", async () => {
     expect(careerSitesBoard.searches(context())[0]?.input).toMatchObject({
       limit: 200,
