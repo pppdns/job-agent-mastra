@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   addSource,
   createDb,
+  currentProfile,
   type Db,
   decideApproval,
   getJobDetail,
@@ -14,8 +15,9 @@ import {
   setJobStatus,
   upsertJob,
 } from "@copilot/db";
+import type { Agent } from "@mastra/core/agent";
 import { beforeEach, describe, expect, it } from "vitest";
-import { type RescoreEvent, runRescore } from "./run";
+import { assessJob, type RescoreEvent, runRescore } from "./run";
 
 // Mock model (LLM_MODE=mock): answers structured output with a with_profile assessment.
 let db: Db;
@@ -157,5 +159,45 @@ describe("runRescore", () => {
     controller.abort();
     const result = await runRescore({}, deps({ signal: controller.signal }));
     expect(result).toMatchObject({ status: "cancelled", results: [] });
+  });
+});
+
+describe("assessJob", () => {
+  it("repairs fields the model sent as JSON text instead of asking again", async () => {
+    const jobId = await savedJob("Platform Engineer");
+    const detail = await getJobDetail(db, jobId);
+    const sourceId = detail?.sources[0]?.id ?? "";
+    const raw = {
+      headline: "Platform role",
+      overview: "Platform role at a robotics company.",
+      fitBasis: "role_only",
+      strengths: JSON.stringify([
+        {
+          label: "Platform work",
+          text: "Builds the platform.",
+          evidence: "official",
+          sourceIds: [sourceId],
+        },
+      ]),
+      recommendation: JSON.stringify({ verdict: "consider", rationale: "Solid platform role." }),
+    };
+    let calls = 0;
+    const agent = {
+      generate: async () => {
+        calls += 1;
+        throw Object.assign(new Error("Structured output validation failed: - strengths: …"), {
+          details: { value: JSON.stringify(raw) },
+        });
+      },
+    } as unknown as Agent;
+    const result = await assessJob(jobId, await currentProfile(db), {
+      db,
+      rescorer: { agent, modelId: "test/model" },
+    });
+    expect(calls).toBe(1);
+    expect(result.jobId).toBe(jobId);
+    const saved = await getJobDetail(db, jobId);
+    expect(saved?.draft?.assessment.recommendation.verdict).toBe("consider");
+    expect(saved?.draft?.assessment.strengths[0]?.label).toBe("Platform work");
   });
 });

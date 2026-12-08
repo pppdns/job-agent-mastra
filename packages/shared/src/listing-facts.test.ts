@@ -4,6 +4,7 @@ import {
   decideEligibility,
   type ListingFactsInput,
   levelFromTitle,
+  listingFactsSchema,
   recruiterPost,
   verifyFacts,
 } from "./listing-facts";
@@ -34,6 +35,25 @@ const NONE: ListingFactsInput = {
 function decide(listing: string, facts: Partial<ListingFactsInput>) {
   return decideEligibility(verifyFacts({ ...NONE, ...facts }, listing, null), HOME);
 }
+
+describe("listingFactsSchema", () => {
+  it("takes a long list of allowed countries whole (home may be last)", () => {
+    const countries = Array.from({ length: 59 }, (_, i) => `Country ${i + 1}`);
+    const listing = `Open to residents of: ${[...countries, "Hungary"].join(", ")}.`;
+    const places = [...countries, "Hungary"].map((place) => ({
+      place,
+      basis: "residence" as const,
+      quote: place,
+    }));
+    const facts = listingFactsSchema.parse({ ...NONE, workMode: "remote", places });
+    expect(facts.places).toHaveLength(60);
+    expect(
+      decide(listing, { workMode: "remote", remoteScope: "restricted", places }),
+    ).toMatchObject({
+      eligibility: "open",
+    });
+  });
+});
 
 describe("verifyFacts", () => {
   const listing = "Remote within the EU. Pay: EUR 70,000 – 90,000 a year. We use TypeScript.";

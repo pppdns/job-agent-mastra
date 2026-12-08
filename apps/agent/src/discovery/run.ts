@@ -227,10 +227,24 @@ export async function runDiscoverySources(
         counts[await recordPosting(db, { posting, screen, runId, now: now() })] += 1;
       }
       paidSpent += outcome.costUsd;
+      // Every item failed parsing: the board changed its format. Failed (emailed, and `since`
+      // stays put) rather than `ok`, which hid a four-day We Work Remotely outage in 2026-12.
+      // Not thrown, so the cost and the raw items (what to fix the parser from) are still kept.
+      const unparsable = outcome.postings.length === 0 && outcome.invalid > 0;
+      if (unparsable) {
+        console.error(`discovery source ${id}: all ${outcome.invalid} items failed parsing`);
+        reportError(new Error(`${id}: every item failed parsing`), {
+          area: "discovery",
+          source: id,
+        });
+      }
       await finish({
         ...base,
-        status: outcome.partial ? "partial" : "ok",
-        message: outcome.partial?.slice(0, 500),
+        status: unparsable ? "failed" : outcome.partial ? "partial" : "ok",
+        message: (unparsable
+          ? `every item failed parsing (${outcome.invalid}); the board's format may have changed`
+          : outcome.partial
+        )?.slice(0, 500),
         ...(outcome.failures?.length ? { failures: outcome.failures.slice(0, 10) } : {}),
         fetched: outcome.postings.length,
         invalid: outcome.invalid,

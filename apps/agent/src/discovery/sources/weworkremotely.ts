@@ -13,14 +13,33 @@ const FEED_URL = "https://weworkremotely.com/categories/";
 /** Category slugs as in the feed URLs (`/categories/<slug>.rss`). */
 export const WWR_CATEGORY = /^[a-z0-9-]{1,80}$/;
 
+const JOB_URL = "https://weworkremotely.com/remote-jobs/";
+
+/**
+ * The job slug of a WWR job URL. Since 2026-12-05 the feed's `link` carries utm parameters
+ * (`?utm_source=rss&…`), so the query and hash are ignored; `guid` is still the bare URL.
+ */
+function wwrSlug(value: unknown): string | null {
+  const href = httpUrl(value);
+  if (!href) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(href);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:" || parsed.host !== "weworkremotely.com") return null;
+  return parsed.pathname.match(/^\/remote-jobs\/([\w-]{1,200})$/)?.[1] ?? null;
+}
+
 export function parseWwrItem(raw: unknown): PostingInput | null {
   if (!raw || typeof raw !== "object") return null;
   const item = raw as Record<string, string | undefined>;
-  const url = httpUrl(item.link) ?? httpUrl(item.guid);
-  const slug = url?.match(/^https:\/\/weworkremotely\.com\/remote-jobs\/([\w-]{1,200})$/)?.[1];
+  const slug = wwrSlug(item.guid) ?? wwrSlug(item.link);
   const full = str(item.title, 400);
   const split = full?.indexOf(": ") ?? -1;
-  if (!url || !slug || !full || split < 1) return null;
+  if (!slug || !full || split < 1) return null;
+  const url = `${JOB_URL}${slug}`;
   const region = str(item.region, 200);
   const country = str(item.country, 100);
   const parsed = postingInputSchema.safeParse({

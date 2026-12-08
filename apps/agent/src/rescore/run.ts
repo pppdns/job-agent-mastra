@@ -16,6 +16,7 @@ import {
   normalizeModelAssessment,
   type RescoreLimit,
   recruiterPost,
+  repairModelAssessment,
 } from "@copilot/shared";
 import type { Agent } from "@mastra/core/agent";
 import type { TracingContext } from "@mastra/core/observability";
@@ -211,14 +212,19 @@ export async function assessJob(jobId: string, profile: Profile, deps: AssessDep
   const retry = (reason: string) =>
     `${rest}\n\nYour previous assessment was rejected: ${reason}\nFix that and return the full assessment again.`;
   // One retry for either kind of rejection: the output schema (e.g. a headline over its length
-  // limit) or a saveDraft rule (like the copilot's tool loop); then the job fails.
+  // limit) or a saveDraft rule (like the copilot's tool loop); then the job fails. An output
+  // rejected only for fields sent as JSON text is repaired here instead, without a second call.
   let assessment: Assessment;
   try {
     assessment = await generate(rest);
   } catch (error) {
     if (!isSchemaRejection(error) || deps.signal?.aborted) throw error;
-    assessment = await generate(retry((error as Error).message));
-    return finish(assessment, await save(assessment));
+    const repaired = repairModelAssessment(rejectedOutput(error));
+    if (!repaired) {
+      assessment = await generate(retry((error as Error).message));
+      return finish(assessment, await save(assessment));
+    }
+    assessment = repaired;
   }
   let draft: Awaited<ReturnType<typeof save>>;
   try {
@@ -242,6 +248,10 @@ function assessedCompany(company: string | null, facts: ListingFacts | null) {
 /** The model's structured output failed the schema (Mastra's validation error). */
 const isSchemaRejection = (error: unknown) =>
   error instanceof Error && error.message.includes("Structured output validation failed");
+
+/** The raw output Mastra's STRUCTURED_OUTPUT_SCHEMA_VALIDATION_FAILED error carries (JSON text). */
+const rejectedOutput = (error: unknown): unknown =>
+  (error as { details?: { value?: unknown } }).details?.value;
 
 function finishOf(
   identity: { jobId: string; title: string | null; company: string | null },

@@ -59,7 +59,9 @@ export const listingFactsSchema = z.object({
         quote,
       }),
     )
-    .max(40),
+    // Long lists of allowed countries exist (40 failed extraction, 2026-12); none is cut, since
+    // the one left out could be home. The listing (12k characters) bounds it anyway.
+    .max(200),
   signals: z
     .array(
       z.object({

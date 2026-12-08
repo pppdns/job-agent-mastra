@@ -62,6 +62,7 @@ function stub(
     costUsd?: number;
     partial?: string;
     doneSearches?: string[];
+    invalid?: number;
   }>,
   options: { paid?: boolean; unavailable?: string } = {},
 ): Stub {
@@ -128,6 +129,25 @@ describe("runDiscoverySources", () => {
     });
     const second = await run({ himalayas: alsoBoom, linkedin: boom });
     expect((await getDiscoveryRun(db, second.runId))?.status).toBe("failed");
+  });
+
+  it("fails a source whose every item failed parsing, keeping its cost", async () => {
+    const changed = stub("weworkremotely", async () => ({ postings: [], invalid: 600 }));
+    const empty = stub("remoteok", async () => ({ postings: [] }));
+    const paid = stub("linkedin", async () => ({ postings: [], invalid: 3, costUsd: 0.2 }), {
+      paid: true,
+    });
+    const { results } = await run({ weworkremotely: changed, remoteok: empty, linkedin: paid });
+    expect(results.map((r) => [r.source, r.status])).toEqual([
+      ["weworkremotely", "failed"],
+      ["remoteok", "ok"],
+      ["linkedin", "failed"],
+    ]);
+    expect(results[0]).toMatchObject({
+      invalid: 600,
+      message: "every item failed parsing (600); the board's format may have changed",
+    });
+    expect(results[2]?.costUsd).toBe(0.2);
   });
 
   it("skips sources that are off, unavailable, or over the monthly Apify budget", async () => {

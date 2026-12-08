@@ -188,6 +188,53 @@ export function normalizeModelAssessment(raw: z.input<typeof modelAssessmentSche
   return assessmentSchema.parse({ ...raw, headline, salary });
 }
 
+/** Fields that are lists or objects, which the model sometimes sends as JSON text. */
+const STRUCTURED_FIELDS = [
+  "strengths",
+  "weaknesses",
+  "hardConflicts",
+  "softTradeoffs",
+  "unknowns",
+  "recruiterQuestions",
+  "researchTopics",
+  "recommendation",
+] as const;
+
+/**
+ * A model output the schema rejected because list or object fields came back as JSON text
+ * (`"strengths": "[{…}]"`, `"recommendation": "{…}"`; Sonnet 5.5 in production, 2026-12), with
+ * those fields parsed back. Null when that doesn't make it valid, so the caller asks again.
+ */
+export function repairModelAssessment(raw: unknown): Assessment | null {
+  const parse = (text: string): unknown => {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return undefined;
+    }
+  };
+  const value = typeof raw === "string" ? parse(raw) : raw;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const fixed: Record<string, unknown> = { ...value };
+  let changed = false;
+  for (const key of STRUCTURED_FIELDS) {
+    const field = fixed[key];
+    if (typeof field !== "string") continue;
+    const parsed = parse(field);
+    if (parsed === undefined || typeof parsed !== "object") continue;
+    fixed[key] = parsed;
+    changed = true;
+  }
+  if (!changed) return null;
+  const result = modelAssessmentSchema.safeParse(fixed);
+  if (!result.success) return null;
+  try {
+    return normalizeModelAssessment(result.data);
+  } catch {
+    return null;
+  }
+}
+
 /** Shown as research suggestions when an assessment names none (drafts saved before the field). */
 export const DEFAULT_RESEARCH_TOPICS: readonly ResearchTopic[] = [
   "business",

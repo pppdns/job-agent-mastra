@@ -6,6 +6,7 @@ import {
   modelAssessmentSchema,
   moneyAmounts,
   normalizeModelAssessment,
+  repairModelAssessment,
   researchRequestText,
   salaryFiguresMissing,
   suggestedResearchTopics,
@@ -145,5 +146,34 @@ describe("normalizeModelAssessment", () => {
       false,
     );
     expect(modelAssessmentSchema.safeParse({ ...minimal, salary: "" }).success).toBe(true);
+  });
+});
+
+describe("repairModelAssessment", () => {
+  const point = { label: "Remote", text: "Fully remote within the EU.", evidence: "official" };
+
+  it("parses list and object fields the model sent as JSON text", () => {
+    const raw = {
+      ...minimal,
+      strengths: JSON.stringify([point]),
+      recommendation: JSON.stringify(minimal.recommendation),
+    };
+    expect(modelAssessmentSchema.safeParse(raw).success).toBe(false);
+    const repaired = repairModelAssessment(JSON.stringify(raw));
+    expect(repaired?.strengths).toMatchObject([point]);
+    expect(repaired?.recommendation.verdict).toBe("investigate_further");
+  });
+
+  it("gives up when nothing was JSON text or the result is still invalid", () => {
+    expect(repairModelAssessment({ ...minimal, fitBasis: "nope" })).toBeNull();
+    expect(repairModelAssessment({ ...minimal, recommendation: "apply" })).toBeNull();
+    expect(
+      repairModelAssessment({ ...minimal, recommendation: JSON.stringify({ verdict: "maybe" }) }),
+    ).toBeNull();
+    expect(repairModelAssessment("not json")).toBeNull();
+    // Text fields are never parsed, even when they look like JSON.
+    expect(repairModelAssessment({ ...minimal, overview: "[1]", strengths: "[]" })?.overview).toBe(
+      "[1]",
+    );
   });
 });
