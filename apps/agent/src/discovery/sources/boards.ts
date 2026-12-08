@@ -624,12 +624,19 @@ export function parseCareerSiteItem(raw: unknown): PostingInput | null {
   if (!id || !/^\d+$/.test(id) || !url) return null;
   const arrangement = str(item.ai_work_arrangement, 40);
   const remote = arrangement ? (ARRANGEMENT_REMOTE[arrangement] ?? null) : null;
-  const places = strings(item.locations_derived).slice(0, 5);
+  // `*_normalized` replaced `*_derived` on 2026-12-07; the old names go on 2027-02-22.
+  const firstNonEmpty = (...lists: string[][]) => lists.find((l) => l.length > 0) ?? [];
+  const places = firstNonEmpty(
+    strings(item.locations_normalized),
+    strings(item.locations_derived),
+  ).slice(0, 5);
   const regions = remote
     ? broadOrList(
-        strings(item.ai_remote_location_derived).length > 0
-          ? strings(item.ai_remote_location_derived)
-          : strings(item.ai_remote_location),
+        firstNonEmpty(
+          strings(item.ai_remote_location_normalized),
+          strings(item.ai_remote_location_derived),
+          strings(item.ai_remote_location),
+        ),
       ).slice(0, 100)
     : [];
   const min = num(item.ai_salary_min_value) ?? num(item.ai_salary_value);
