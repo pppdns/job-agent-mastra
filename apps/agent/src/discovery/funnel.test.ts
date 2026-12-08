@@ -408,6 +408,23 @@ describe("problems and alerts", () => {
     expect(problems[3]?.message).toBe("12 of 12 triage calls failed");
   });
 
+  it("flags a source whose items mostly failed parsing", () => {
+    const problems = runProblems(
+      {
+        sources: [
+          result({ status: "ok", fetched: 12, invalid: 40 }),
+          result({ source: "builtin", status: "ok", fetched: 80, invalid: 2 }),
+          result({ source: "himalayas", status: "ok", fetched: 1, invalid: 9 }),
+        ],
+      },
+      funnel,
+      [],
+    );
+    expect(problems).toEqual([
+      { key: "linkedin:invalid", message: "LinkedIn: 40 of 52 items failed parsing" },
+    ]);
+  });
+
   it("leaves out sources the run didn't ask (a triage-only run repeats no source alerts)", () => {
     const states = [state({ unhealthy: true }), state({ source: "linkedin", unhealthy: true })];
     expect(runProblems({ sources: [] }, funnel, states)).toEqual([]);

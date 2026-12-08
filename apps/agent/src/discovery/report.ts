@@ -28,12 +28,16 @@ const failedMany = (failed: number, done: number) =>
   failed > 0 &&
   (done === 0 || (failed >= MIN_FAILED_CALLS && failed / (failed + done) >= MAX_FAILED_SHARE));
 
+/** Invalid items that, at or above the valid ones, point at a changed board format. */
+const MANY_INVALID = 10;
+
 /**
  * What needs a look after a run: failed sources and failed searches of partial ones, paid
- * sources stopped by the monthly budget, sources that returned nothing twice in a row, many
- * failed triage or assessment calls, failed funnel steps. Expected stops (the per-run spend or
- * triage caps) are not problems.
+ * sources stopped by the monthly budget, mostly unparsable items, sources that returned nothing
+ * twice in a row, many failed triage or assessment calls, failed funnel steps. Expected stops
+ * (the per-run spend or triage caps) are not problems.
  */
+
 export function runProblems(
   run: Pick<DiscoveryRun, "sources">,
   funnel: FunnelResult,
@@ -55,6 +59,15 @@ export function runProblems(
         {
           key: `${r.source}:searches-failed`,
           message: `${label(r.source)}: ${n} search${n === 1 ? "" : "es"} failed (${r.failures[0]})`,
+        },
+      ];
+    }
+    // Most items failing parsing (a failed source above covers all of them): a parser to fix.
+    if (r.invalid >= MANY_INVALID && r.invalid >= r.fetched) {
+      return [
+        {
+          key: `${r.source}:invalid`,
+          message: `${label(r.source)}: ${r.invalid} of ${r.invalid + r.fetched} items failed parsing`,
         },
       ];
     }
