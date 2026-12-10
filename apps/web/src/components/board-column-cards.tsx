@@ -24,6 +24,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { GripVerticalIcon } from "lucide-react";
 import { useOptimistic, useState, useTransition } from "react";
 import { reorderBoardColumnAction } from "@/app/actions";
+import type { BoardLaneId } from "@/components/board-lane";
 import { PipelineCard } from "@/components/pipeline-card";
 import type { ProgressAge } from "@/lib/job-age";
 
@@ -32,14 +33,17 @@ export type BoardCard = { job: JobOverview; age: ProgressAge | null };
 const titleOf = (job: JobOverview) => job.title ?? "Untitled job";
 
 /**
- * One Board column's cards, reorderable by their drag handle (pointer, touch or keyboard: Space,
- * arrows, Space). Only within the column: each column is its own `DndContext`. The new order
- * shows at once and is saved with `reorderBoardColumnAction`.
+ * One Board cell's cards (a status column within a lane), reorderable by their drag handle
+ * (pointer, touch or keyboard: Space, arrows, Space). Only within the cell: each is its own
+ * `DndContext`. The new order shows at once and is saved with `reorderBoardColumnAction`; the
+ * lanes share one position per job, which only orders cards within a cell.
  */
 export function BoardColumnCards({
+  lane,
   status,
   cards,
 }: {
+  lane: BoardLaneId;
   status: PipelineStatus;
   cards: BoardCard[];
 }) {
@@ -73,7 +77,7 @@ export function BoardColumnCards({
 
   return (
     <DndContext
-      id={`board-${status}`}
+      id={`board-${lane}-${status}`}
       sensors={sensors}
       collisionDetection={closestCenter}
       modifiers={[restrictToVerticalAxis, restrictToParentElement]}

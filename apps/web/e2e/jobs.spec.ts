@@ -110,7 +110,9 @@ test("mark a job as top on its page, see the badge and filter by it", async ({ p
   await expect(row).toHaveCount(0);
 });
 
-test("add your own labels, mark one important and edit them from the list", async ({ page }) => {
+test("add your own labels, mark them important or as actions and edit them from the list", async ({
+  page,
+}) => {
   test.setTimeout(60_000);
   await page.goto("/");
   await expect(page).toHaveURL(/\/c\/[0-9a-f-]{36}$/);
@@ -146,12 +148,21 @@ test("add your own labels, mark one important and edit them from the list", asyn
   await field.press("Enter");
   await expect(page.getByText("“Referral” is already on this job")).toBeVisible();
   await expect(editorLabels).toHaveCount(2);
+  // Adding it again with a flag it lacks sets that flag instead.
+  await page.getByRole("button", { name: "Needs action", exact: true }).click();
+  await field.press("Enter");
+  await expect(page.getByText("“Referral” is now an action")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Needs action: Referral" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await page.keyboard.press("Escape");
 
   // The list row shows both, the important one first; the row menu edits them.
   await page.goto("/jobs");
-  await expect(rowLabels).toHaveText(["Call Anna (important)", "Referral"]);
+  await expect(rowLabels).toHaveText(["Call Anna (important)", "Referral (action)"]);
   await expect(rowLabels.first()).toHaveAttribute("data-important", "true");
+  await expect(rowLabels.last()).toHaveAttribute("data-action", "true");
   await row.getByRole("button", { name: /^Status of / }).click();
   await page.getByRole("menuitem", { name: "Labels…" }).click();
   await page.getByRole("button", { name: "Important: Call Anna" }).click();
