@@ -12,6 +12,17 @@ describe("createStorage", () => {
     expect(observability?.constructor.name).toMatch(/DuckDB/);
     expect((await storage.getStore("memory"))?.constructor.name).toMatch(/LibSQL/);
   });
+
+  it("caps DuckDB's memory", async () => {
+    const { storage } = createStorage({ DATABASE_URL: ":memory:" });
+    const observability = (await storage.getStore("observability")) as unknown as {
+      db: { query: <T>(sql: string) => Promise<T[]> };
+    };
+    const [row] = await observability.db.query<{ limit: string }>(
+      "SELECT current_setting('memory_limit') AS \"limit\"",
+    );
+    expect(row?.limit).toBe("512.0 MiB");
+  });
 });
 
 describe("pruneObservability", () => {
