@@ -1,11 +1,16 @@
 import { listPipelineJobs } from "@copilot/db";
-import { JOB_STATUS_LABELS, PIPELINE_STATUSES, type PipelineStatus } from "@copilot/shared";
-import { cn } from "cn";
+import {
+  JOB_STATUS_LABELS,
+  needsAction,
+  PIPELINE_STATUSES,
+  type PipelineStatus,
+} from "@copilot/shared";
 import { RadarIcon } from "lucide-react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { BoardColumnCards } from "@/components/board-column-cards";
+import type { BoardCard } from "@/components/board-column-cards";
+import { type BoardCell, BoardLane } from "@/components/board-lane";
 import { PageHeader } from "@/components/page-header";
 import { type BoardColumn, PipelineBoard } from "@/components/pipeline-board";
 import { Button } from "@/components/ui/button";
@@ -58,62 +63,38 @@ async function Board() {
     );
   }
   const now = new Date();
-  const lanes = PIPELINE_STATUSES.map((status) => {
-    const cards = jobs
-      .filter((j) => j.status === status)
-      .map((job) => ({ job, age: progressAge(job, now) }));
-    return { status, cards };
+  const cards = jobs.map((job) => ({ job, age: progressAge(job, now) }));
+  const columns: BoardColumn[] = PIPELINE_STATUSES.map((status) => {
+    const inColumn = cards.filter((c) => c.job.status === status);
+    return {
+      id: `column-${status}`,
+      label: JOB_STATUS_LABELS[status],
+      count: inColumn.length,
+      attention: inColumn.filter((c) => c.age?.attention).length,
+      stuck: inColumn.some((c) => c.age?.attention === "stuck"),
+    };
   });
-  const columns: BoardColumn[] = lanes.map(({ status, cards }) => ({
-    id: `column-${status}`,
-    label: JOB_STATUS_LABELS[status],
-    count: cards.length,
-    attention: cards.filter((c) => c.age?.attention).length,
-    stuck: cards.some((c) => c.age?.attention === "stuck"),
-  }));
+  // Every job shows once: with an action label in "Needs action", else in the default lane.
+  const cellsOf = (inLane: BoardCard[], hints: boolean): BoardCell[] =>
+    PIPELINE_STATUSES.map((status) => ({
+      status,
+      label: JOB_STATUS_LABELS[status],
+      cards: inLane.filter((c) => c.job.status === status),
+      emptyHint: hints ? EMPTY_HINT[status] : undefined,
+    }));
+  const actionCards = cards.filter((c) => needsAction(c.job.labels));
+  const otherCards = cards.filter((c) => !needsAction(c.job.labels));
+  const hasActions = actionCards.length > 0;
   return (
     <PipelineBoard columns={columns}>
-      {lanes.map(({ status, cards }, i) => {
-        const column = columns[i] as BoardColumn;
-        return (
-          <section
-            key={status}
-            id={column.id}
-            aria-label={column.label}
-            className="flex w-[85vw] max-w-xs shrink-0 snap-start flex-col gap-2 rounded-xl bg-muted/50 p-2 @5xl:w-auto @5xl:max-w-none"
-          >
-            <h2 className="flex items-center gap-2 px-1 text-sm font-medium">
-              {column.label}
-              <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                {column.count}
-              </span>
-              {column.attention > 0 && (
-                <span
-                  className={cn(
-                    "ml-auto inline-flex items-center gap-1 text-xs font-normal",
-                    column.stuck ? "text-destructive" : "text-warning",
-                  )}
-                >
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "size-1.5 rounded-full",
-                      column.stuck ? "bg-destructive" : "bg-warning",
-                    )}
-                  />
-                  {column.attention}
-                  <span className="sr-only">need attention</span>
-                </span>
-              )}
-            </h2>
-            {cards.length === 0 ? (
-              <p className="px-1 py-4 text-xs text-muted-foreground">{EMPTY_HINT[status]}</p>
-            ) : (
-              <BoardColumnCards status={status} cards={cards} />
-            )}
-          </section>
-        );
-      })}
+      {hasActions && (
+        <BoardLane lane="action" title="Needs action" cells={cellsOf(actionCards, false)} />
+      )}
+      <BoardLane
+        lane="other"
+        title={hasActions ? "Other jobs" : undefined}
+        cells={cellsOf(otherCards, true)}
+      />
     </PipelineBoard>
   );
 }

@@ -2,10 +2,12 @@
 
 import { cn } from "cn";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { BOARD_COLUMNS } from "@/components/board-lane";
 
 export type BoardColumn = {
   id: string;
   label: string;
+  /** Cards in this status, across lanes. */
   count: number;
   /** Cards that need a follow-up or look stuck. */
   attention: number;
@@ -13,10 +15,33 @@ export type BoardColumn = {
   stuck: boolean;
 };
 
+/** A column's attention count: amber dot for a follow-up, red once any card looks stuck. */
+function AttentionDot({ column, withCount }: { column: BoardColumn; withCount?: boolean }) {
+  if (column.attention === 0) return null;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 text-xs font-normal",
+        column.stuck ? "text-destructive" : "text-warning",
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn("size-1.5 rounded-full", column.stuck ? "bg-destructive" : "bg-warning")}
+      />
+      {withCount && column.attention}
+      <span className="sr-only">
+        {withCount ? " need attention" : `, ${column.attention} need attention`}
+      </span>
+    </span>
+  );
+}
+
 /**
- * The board's columns: a 5-column grid once the board is 64rem wide (container query); below it a horizontal, snapping scroller
- * (the next column peeks in) with chips above that jump to a column and mark the visible one.
- * Children are the columns, in `columns` order, each with `id`.
+ * The board: a header per status column, then the lanes (`children`, each laid out on
+ * `BOARD_COLUMNS`). Once the board is 64rem wide (container query) the columns share its width;
+ * below, one horizontal scroller moves headers and lanes together, snapping per column (the next
+ * one peeks in), with chips above that jump to a column and mark the visible one.
  */
 export function PipelineBoard({
   columns,
@@ -37,7 +62,7 @@ export function PipelineBoard({
       },
       { root, threshold: 0.6 },
     );
-    for (const column of root.querySelectorAll(":scope > section")) observer.observe(column);
+    for (const header of root.querySelectorAll("[data-column]")) observer.observe(header);
     return () => observer.disconnect();
   }, []);
 
@@ -55,12 +80,11 @@ export function PipelineBoard({
             onClick={() => {
               // Scroll only the board: scrollIntoView would also shift the page sideways.
               const root = scroller.current;
-              const column = document.getElementById(c.id);
-              if (root && column) {
-                root.scrollTo({
-                  left: column.offsetLeft - root.offsetLeft - 16,
-                  behavior: "smooth",
-                });
+              const header = document.getElementById(c.id);
+              if (root && header) {
+                const offset =
+                  header.getBoundingClientRect().left - root.getBoundingClientRect().left;
+                root.scrollTo({ left: root.scrollLeft + offset - 16, behavior: "smooth" });
               }
             }}
             className={cn(
@@ -72,23 +96,35 @@ export function PipelineBoard({
           >
             {c.label}
             <span className="tabular-nums">{c.count}</span>
-            {c.attention > 0 && (
-              <>
-                <span
-                  aria-hidden
-                  className={cn("size-1.5 rounded-full", c.stuck ? "bg-destructive" : "bg-warning")}
-                />
-                <span className="sr-only">, {c.attention} need attention</span>
-              </>
-            )}
+            <AttentionDot column={c} />
           </button>
         ))}
       </nav>
       <div
         ref={scroller}
-        className="-mx-4 flex items-start snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 @5xl:mx-0 @5xl:grid @5xl:snap-none @5xl:grid-cols-4 @5xl:overflow-visible @5xl:px-0"
+        className="-mx-4 snap-x snap-mandatory scroll-px-4 overflow-x-auto px-4 pb-2 @5xl:mx-0 @5xl:snap-none @5xl:overflow-visible @5xl:px-0"
       >
-        {children}
+        <div className="flex w-max flex-col gap-3 @5xl:w-auto">
+          <div className={BOARD_COLUMNS}>
+            {columns.map((c) => (
+              <h2
+                key={c.id}
+                id={c.id}
+                data-column
+                className="flex snap-start items-center gap-2 px-3 text-sm font-medium"
+              >
+                {c.label}
+                <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                  {c.count}
+                </span>
+                <span className="ml-auto">
+                  <AttentionDot column={c} withCount />
+                </span>
+              </h2>
+            ))}
+          </div>
+          {children}
+        </div>
       </div>
     </div>
   );

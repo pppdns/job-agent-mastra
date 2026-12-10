@@ -8,7 +8,7 @@ import {
   normalizeLabelText,
 } from "@copilot/shared";
 import { cn } from "cn";
-import { PlusIcon, StarIcon, XIcon } from "lucide-react";
+import { type LucideIcon, PlusIcon, StarIcon, XIcon, ZapIcon } from "lucide-react";
 import { useId, useOptimistic, useState, useTransition } from "react";
 import { setJobLabelsAction } from "@/app/actions";
 import { JobLabels } from "@/components/job-labels";
@@ -38,18 +38,29 @@ export function useJobLabels(jobId: string, labels: readonly JobLabel[] | null) 
   return [current, save] as const;
 }
 
-/** Star toggle: marks a label (or the one being added) as important. */
-function StarToggle({
+/** The two flags a label can carry, each with its own toggle. */
+const FLAGS = {
+  important: { icon: StarIcon, name: "Important", on: "text-destructive hover:text-destructive" },
+  action: { icon: ZapIcon, name: "Needs action", on: "text-info hover:text-info" },
+} satisfies Record<string, { icon: LucideIcon; name: string; on: string }>;
+type Flag = keyof typeof FLAGS;
+
+/**
+ * Toggle of one flag on a label (or the one being added): the star marks it important, the
+ * lightning bolt marks it as an action.
+ */
+function FlagToggle({
+  flag,
   on,
   onClick,
   label,
-  className,
 }: {
+  flag: Flag;
   on: boolean;
   onClick: () => void;
   label: string;
-  className?: string;
 }) {
+  const { icon: Icon, on: onClass } = FLAGS[flag];
   return (
     <Button
       type="button"
@@ -59,17 +70,18 @@ function StarToggle({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className={cn("size-7 shrink-0", on && "text-destructive hover:text-destructive", className)}
+      className={cn("size-7 shrink-0", on && onClass)}
     >
-      <StarIcon className={cn("size-4", on && "fill-current")} />
+      <Icon className={cn("size-4", on && "fill-current")} />
     </Button>
   );
 }
 
 /**
- * A field to add a label (focused on open; Enter adds; the star beside it marks the new label
- * important), then the job's labels, each with a star (important) and a delete button. A label
- * already on the job (any case) or a full job gets a short notice instead of a silent no-op.
+ * A field to add a label (focused on open; Enter adds; the star and lightning bolt beside it mark
+ * the new label important / as an action), then the job's labels, each with both toggles and a
+ * delete button. A label already on the job (any case) gets the flags picked for it, or a short
+ * notice when it has them; a full job gets a notice instead of a silent no-op.
  */
 export function LabelsEditor({
   labels,
@@ -80,6 +92,7 @@ export function LabelsEditor({
 }) {
   const [text, setText] = useState("");
   const [important, setImportant] = useState(false);
+  const [action, setAction] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const noticeId = useId();
   const full = labels.length >= MAX_JOB_LABELS;
@@ -89,23 +102,35 @@ export function LabelsEditor({
     const existing = labels.find((l) => l.text.toLowerCase() === clean.toLowerCase());
     if (existing) {
       // Same label in another case: say so instead of silently merging into it.
-      if (important && !existing.important) {
-        onChange(labels.map((l) => (l === existing ? { ...l, important: true } : l)));
-        setNotice(`Marked “${existing.text}” important`);
-      } else {
+      const added = [
+        important && !existing.important && "important",
+        action && !existing.action && "an action",
+      ].filter(Boolean);
+      if (added.length === 0) {
         setNotice(`“${existing.text}” is already on this job`);
         return;
       }
+      onChange(
+        labels.map((l) =>
+          l === existing
+            ? { ...l, important: l.important || important, action: l.action || action }
+            : l,
+        ),
+      );
+      setNotice(`“${existing.text}” is now ${added.join(" and ")}`);
     } else if (full) {
       setNotice(`At most ${MAX_JOB_LABELS} labels: delete one first`);
       return;
     } else {
-      onChange([...labels, { text: clean, important }]);
+      onChange([...labels, { text: clean, important, action }]);
       setNotice(null);
     }
     setText("");
     setImportant(false);
+    setAction(false);
   };
+  const toggle = (label: JobLabel, flag: Flag) =>
+    onChange(labels.map((l) => (l.text === label.text ? { ...l, [flag]: !l[flag] } : l)));
   return (
     <div className="flex flex-col gap-2">
       {/* The field stays enabled even when full, so it always takes the focus on open. */}
@@ -128,7 +153,18 @@ export function LabelsEditor({
           }}
           className="h-7 text-sm"
         />
-        <StarToggle on={important} label="Important" onClick={() => setImportant(!important)} />
+        <FlagToggle
+          flag="important"
+          on={important}
+          label={FLAGS.important.name}
+          onClick={() => setImportant(!important)}
+        />
+        <FlagToggle
+          flag="action"
+          on={action}
+          label={FLAGS.action.name}
+          onClick={() => setAction(!action)}
+        />
         <Button type="submit" size="sm" className="h-7" disabled={!text.trim()}>
           Add
         </Button>
@@ -142,17 +178,15 @@ export function LabelsEditor({
         <ul aria-label="Labels on this job" className="flex flex-col gap-0.5">
           {labels.map((label) => (
             <li key={label.text} className="flex items-center gap-1">
-              <StarToggle
-                on={label.important}
-                label={`Important: ${label.text}`}
-                onClick={() =>
-                  onChange(
-                    labels.map((l) =>
-                      l.text === label.text ? { ...l, important: !l.important } : l,
-                    ),
-                  )
-                }
-              />
+              {(["important", "action"] as const).map((flag) => (
+                <FlagToggle
+                  key={flag}
+                  flag={flag}
+                  on={label[flag] ?? false}
+                  label={`${FLAGS[flag].name}: ${label.text}`}
+                  onClick={() => toggle(label, flag)}
+                />
+              ))}
               <span className="min-w-0 flex-1 truncate text-sm" title={label.text}>
                 {label.text}
               </span>

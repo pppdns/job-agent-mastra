@@ -1,9 +1,36 @@
 import { expect, type Page, test } from "@playwright/test";
 
 // The pipeline board: a job moves between columns through its status menu, interview rounds
-// are tracked on the card, and the job page holds a note edited only through Edit → Save.
+// are tracked on the card, and the job page holds a note edited only through Edit → Save. Jobs
+// with an action label sit in the "Needs action" lane, in their status column.
 
 const visible = (page: Page, selector: string) => page.locator(selector).filter({ visible: true });
+
+/** One status column of a board lane ("Other jobs" by default). */
+const cell = (page: Page, status: string, lane = "Other jobs") =>
+  page
+    .getByRole("region", { name: lane, exact: true })
+    .getByRole("region", { name: status, exact: true })
+    .filter({ visible: true });
+
+/** Saves a listing through the mock copilot and shortlists it from the jobs list. */
+async function shortlistListing(page: Page, listing: string, company: string) {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/c\/[0-9a-f-]{36}$/);
+  const input = page.getByRole("textbox", { name: "Message" }).filter({ visible: true });
+  await input.fill(listing);
+  await input.press("Enter");
+  await expect(visible(page, '[data-role="assistant"]').last()).toContainText(
+    "Mock reply: save_job_draft v1",
+  );
+  await page.goto(`/jobs?q=${encodeURIComponent(company)}`);
+  const row = page.getByRole("table", { name: "Jobs" }).getByRole("row").filter({
+    hasText: company,
+  });
+  await row.getByRole("button", { name: /^Status of / }).click();
+  await page.getByRole("menuitemradio", { name: "Shortlisted" }).click();
+  await expect(row.getByRole("button", { name: /^Status of / })).toHaveText("Shortlisted");
+}
 
 test("the sidebar's Jobs item opens the board", async ({ page }) => {
   await page.goto("/");
@@ -28,11 +55,10 @@ test("track interview rounds on the board and keep a note on the job", async ({ 
 
   // New jobs stay off the board; shortlisting puts the job in its first column.
   await page.goto("/jobs/board");
-  const column = (name: string) =>
-    page.getByRole("region", { name, exact: true }).filter({ visible: true });
+  const column = (name: string) => cell(page, name);
   // Cards only: the sidebar's chat list has an "Orbit Freight" item too.
   const card = page
-    .locator('section[id^="column-"] li')
+    .locator("section[data-lane] li")
     .filter({ hasText: "Orbit Freight", visible: true });
   await expect(card).toHaveCount(0);
   await page.goto("/jobs?q=Orbit+Freight");
@@ -121,7 +147,7 @@ test("reorder cards within a column by their handle, and keep the order", async 
 
   // Shortlisted later sorts lower; other specs' cards may share the column.
   await page.goto("/jobs/board");
-  const column = page.getByRole("region", { name: "Shortlisted", exact: true });
+  const column = cell(page, "Shortlisted");
   const order = async () =>
     (await column.getByRole("listitem").allTextContents()).flatMap((text) =>
       companies.filter((c) => text.includes(c)),
@@ -150,4 +176,43 @@ test("reorder cards within a column by their handle, and keep the order", async 
 
   await page.reload();
   await expect.poll(order).toEqual([companies[1], companies[0]]);
+});
+
+test("an action label moves the card into the Needs action lane, in its column", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await shortlistListing(
+    page,
+    "Listing: Yard Planner at Tidewell Cargo, Gdansk office.",
+    "Tidewell Cargo",
+  );
+  await page.goto("/jobs/board");
+  const card = (status: string, lane?: string) =>
+    cell(page, status, lane).getByRole("listitem").filter({ hasText: "Tidewell Cargo" });
+  await expect(card("Shortlisted")).toBeVisible();
+
+  // Add a label marked as an action from the card's menu.
+  await card("Shortlisted")
+    .getByRole("button", { name: /^Status of / })
+    .click();
+  await page.getByRole("menuitem", { name: "Labels…" }).click();
+  await page.getByRole("textbox", { name: "New label" }).fill("Ask for referral");
+  await page.getByRole("button", { name: "Needs action", exact: true }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.keyboard.press("Escape");
+  const moved = card("Shortlisted", "Needs action");
+  await expect(moved).toBeVisible();
+  await expect(card("Shortlisted")).toHaveCount(0);
+  await expect(
+    moved.getByRole("list", { name: "Your labels" }).getByRole("listitem"),
+  ).toHaveAttribute("data-action", "true");
+
+  // Done: unmark it and the card goes back to the default lane.
+  await moved.getByRole("button", { name: /^Status of / }).click();
+  await page.getByRole("menuitem", { name: "Labels…" }).click();
+  await page.getByRole("button", { name: "Needs action: Ask for referral" }).click();
+  await page.keyboard.press("Escape");
+  await expect(card("Shortlisted")).toBeVisible();
+  await expect(card("Shortlisted", "Needs action")).toHaveCount(0);
 });
