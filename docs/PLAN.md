@@ -250,6 +250,7 @@ Goal: see what's in progress and where to follow up. All of it is data the user 
 - [x] Job page: progress strip with the round tracker, notes card (Edit → Save, ⌘/Ctrl+Enter, Esc asks before discarding, leave-page warning). List rows: round tracker and note marker.
 - [x] Verified: db and `job-age` unit tests, e2e `board.spec.ts`, browser check on desktop and 375 px.
 - [x] Follow-up (2026-11-25): reorder cards within a column by a drag handle (pointer or keyboard); stored as `board_position`, a job entering a column goes to the bottom. Verified: db unit test, e2e `board.spec.ts`, browser check on desktop (mouse and keyboard).
+- [x] Follow-up (2026-12-10): columns list newest progress first, and a job entering a column goes on top (above the user's arranged order). Verified: db unit test, e2e `board.spec.ts`, browser check.
 - [x] Follow-up (2026-12-10): "Needs action" lane. A label can be marked as an action (lightning toggle next to the star, blue chip); board jobs with one sit in a lane above the rest, in their status column, each job once; the lane shows only when it has a card. Verified: shared/db unit tests, e2e `board.spec.ts` + `jobs.spec.ts`, browser check on desktop and 375 px.
 
 ### M22 — Closed listings cleanup (agreed 2026-11-17)

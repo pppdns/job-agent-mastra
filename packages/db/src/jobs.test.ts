@@ -369,7 +369,7 @@ describe("pipeline progress", () => {
     expect(await setInterviewRounds(db, "missing", { round: 1, total: null })).toBeUndefined();
   });
 
-  it("lists in-progress jobs, least recent progress first", async () => {
+  it("lists in-progress jobs, most recent progress first", async () => {
     const a = (await upsertJob(db, northwind)).job;
     const b = (await upsertJob(db, { company: "Acme", title: "Staff Engineer" })).job;
     const c = (await upsertJob(db, { company: "Globex", title: "Engineer" })).job;
@@ -383,11 +383,11 @@ describe("pipeline progress", () => {
       .set({ progressedAt: new Date("2026-01-01T00:00:00Z") })
       .where(eq(jobs.id, b.id));
     const listed = await listPipelineJobs(db);
-    expect(listed.map((j) => j.id)).toEqual([b.id, a.id]);
-    expect(listed[0]).toMatchObject({ status: "shortlisted", hasNotes: false });
+    expect(listed.map((j) => j.id)).toEqual([a.id, b.id]);
+    expect(listed[1]).toMatchObject({ status: "shortlisted", hasNotes: false });
   });
 
-  it("keeps the user's order in a column; jobs arriving later go below it", async () => {
+  it("keeps the user's order in a column; jobs arriving later go above it", async () => {
     const [a, b, c, d] = await Promise.all(
       ["Alpha", "Beta", "Gamma", "Delta"].map(
         async (company) => (await upsertJob(db, { company, title: "Engineer" })).job,
@@ -406,19 +406,19 @@ describe("pipeline progress", () => {
     expect(await shortlisted()).toEqual([c.id, a.id, b.id]);
     expect((await listPipelineJobs(db)).find((j) => j.id === d.id)?.status).toBe("applied");
 
-    // Arriving in an arranged column: at the bottom. Leaving and coming back resets the place.
+    // Arriving in an arranged column: on top. Leaving and coming back resets the place.
     await setJobStatus(db, d.id, "shortlisted");
-    expect(await shortlisted()).toEqual([c.id, a.id, b.id, d.id]);
+    expect(await shortlisted()).toEqual([d.id, c.id, a.id, b.id]);
     await setJobStatus(db, c.id, "to_apply");
     await setJobStatus(db, c.id, "shortlisted");
-    expect(await shortlisted()).toEqual([a.id, b.id, d.id, c.id]);
+    expect(await shortlisted()).toEqual([c.id, d.id, a.id, b.id]);
 
-    // Archived by hand and restored: also at the bottom, not back in its old place.
+    // Archived by hand and restored: also on top, not back in its old place.
     await reorderBoardColumn(db, "shortlisted", [c.id, a.id, b.id, d.id]);
     await setJobArchived(db, c.id, true);
     await reorderBoardColumn(db, "shortlisted", [b.id, a.id, d.id]);
     await setJobArchived(db, c.id, false);
-    expect(await shortlisted()).toEqual([b.id, a.id, d.id, c.id]);
+    expect(await shortlisted()).toEqual([c.id, b.id, a.id, d.id]);
   });
 });
 

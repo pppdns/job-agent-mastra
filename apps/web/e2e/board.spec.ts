@@ -151,19 +151,19 @@ test("reorder cards within a column by their handle, and keep the order", async 
     await expect(row.getByRole("button", { name: /^Status of / })).toHaveText("Shortlisted");
   }
 
-  // Shortlisted later sorts lower; other specs' cards may share the column.
+  // Shortlisted later sorts higher; other specs' cards may share the column.
   await page.goto("/jobs/board");
   const column = cell(page, "Shortlisted");
   const order = async () =>
     (await column.getByRole("listitem").allTextContents()).flatMap((text) =>
       companies.filter((c) => text.includes(c)),
     );
-  await expect.poll(order).toEqual(companies);
+  await expect.poll(order).toEqual([companies[1], companies[0]]);
 
   // Keyboard: Space picks the card up, an arrow moves it, Space drops it.
   const handle = column
     .getByRole("listitem")
-    .filter({ hasText: companies[1] })
+    .filter({ hasText: companies[0] })
     .getByRole("button", {
       name: "Reorder Dock Scheduler",
     });
@@ -178,10 +178,10 @@ test("reorder cards within a column by their handle, and keep the order", async 
   await page.keyboard.press("ArrowUp");
   await announced(/is over position 1 of 2\.$/);
   await page.keyboard.press("Space");
-  await expect.poll(order).toEqual([companies[1], companies[0]]);
+  await expect.poll(order).toEqual(companies);
 
   await page.reload();
-  await expect.poll(order).toEqual([companies[1], companies[0]]);
+  await expect.poll(order).toEqual(companies);
 });
 
 test("an action label moves the card into the Needs action lane, in its column", async ({

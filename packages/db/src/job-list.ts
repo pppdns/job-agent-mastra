@@ -201,7 +201,8 @@ export async function assessedJobCounts(db: Db): Promise<{ active: number; stale
 
 /**
  * Jobs in progress for the board: not archived, status shortlisted / applied / interviewing /
- * offer. Least recent progress first, so what needs a follow-up comes first.
+ * offer. Jobs that entered their column since the user last arranged it (no `board_position`)
+ * come first, most recent progress on top; then the user's own order.
  */
 export async function listPipelineJobs(db: Db): Promise<JobOverview[]> {
   const profileVersion = await currentProfileVersion(db);
@@ -210,9 +211,9 @@ export async function listPipelineJobs(db: Db): Promise<JobOverview[]> {
     .from(jobs)
     .where(and(isNull(jobs.archivedAt), inArray(jobs.status, [...PIPELINE_STATUSES])))
     .orderBy(
-      sql`${jobs.boardPosition} is null`,
+      sql`${jobs.boardPosition} is not null`,
       jobs.boardPosition,
-      sql`coalesce(${jobs.progressedAt}, ${jobs.statusChangedAt}, ${jobs.createdAt})`,
+      desc(sql`coalesce(${jobs.progressedAt}, ${jobs.statusChangedAt}, ${jobs.createdAt})`),
     );
   return rows.map((r) => toOverview(r, profileVersion));
 }
