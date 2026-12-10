@@ -21,6 +21,13 @@ export const RETENTION = {
   observability: { spans: kept, logs: kept, metrics: kept, scores: kept, feedback: kept },
 } satisfies RetentionConfig;
 
+/**
+ * DuckDB's memory cap. @mastra/duckdb defaults to 2GB, the Fly machine's whole RAM: DuckDB's cache
+ * grew until the agent process held about 1.9 GB and filled the 1 GB swap. Larger queries spill
+ * to disk next to the file instead.
+ */
+const DUCKDB_MEMORY_LIMIT = "512MiB";
+
 export type CopilotStorage = {
   storage: MastraCompositeStore;
   /**
@@ -38,7 +45,11 @@ export type CopilotStorage = {
  * Only observability has a retention policy: chat history and workflow state are kept.
  */
 export function createStorage(env: NodeJS.ProcessEnv = process.env): CopilotStorage {
-  const duck = new DuckDBStore({ id: "copilot-duckdb", path: resolveObservabilityPath(env) });
+  const duck = new DuckDBStore({
+    id: "copilot-duckdb",
+    path: resolveObservabilityPath(env),
+    memoryLimit: DUCKDB_MEMORY_LIMIT,
+  });
   const storage = new MastraCompositeStore({
     id: "copilot-storage",
     default: new LibSQLStore({ id: "copilot-libsql", url: resolveDatabaseUrl(env) }),
