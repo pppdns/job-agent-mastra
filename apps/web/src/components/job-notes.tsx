@@ -3,6 +3,8 @@
 import { MAX_JOB_NOTES_CHARS } from "@copilot/shared";
 import { NotebookTextIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
+import remarkBreaks from "remark-breaks";
+import { defaultRemarkPlugins, Streamdown } from "streamdown";
 import { setJobNotesAction } from "@/app/actions";
 import {
   AlertDialog,
@@ -19,8 +21,11 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { Textarea } from "@/components/ui/textarea";
 import { saveFailed } from "@/lib/app-update";
 
+// GFM as usual, plus a newline stays a line break: notes are typed line by line.
+const remarkPlugins = [...Object.values(defaultRemarkPlugins), remarkBreaks];
+
 /**
- * The user's free-text note on a job. Read-only until "Edit"; Save (or ⌘/Ctrl+Enter) writes it,
+ * The user's free-text note on a job, shown as Markdown. Read-only until "Edit"; Save (or ⌘/Ctrl+Enter) writes it,
  * Cancel (or Esc) asks before dropping unsaved text, and leaving the page while editing warns.
  * A note saved elsewhere since the page loaded is never overwritten.
  */
@@ -165,7 +170,7 @@ export function JobNotes({
             )}
             <div className="flex items-center gap-2">
               <span className="hidden text-xs text-muted-foreground sm:inline">
-                ⌘/Ctrl+Enter to save · Esc to cancel
+                Markdown supported · ⌘/Ctrl+Enter to save · Esc to cancel
               </span>
               <Button
                 type="button"
@@ -183,7 +188,18 @@ export function JobNotes({
             </div>
           </form>
         ) : (
-          <p className="text-sm break-words whitespace-pre-wrap">{notes}</p>
+          <div className="text-sm break-words [&_h1]:text-lg [&_h2]:text-base [&_h3]:text-sm [&>div>:first-child]:mt-0 [&>div>:last-child]:mb-0">
+            <Streamdown
+              remarkPlugins={remarkPlugins}
+              // The user's own links: no "open external link?" confirmation.
+              linkSafety={{ enabled: false }}
+              // Same rule as chat and listings: nothing makes the browser fetch URLs.
+              disallowedElements={["img"]}
+              skipHtml
+            >
+              {notes ?? ""}
+            </Streamdown>
+          </div>
         )}
       </CardContent>
 

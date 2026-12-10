@@ -76,7 +76,7 @@ test("track interview rounds on the board and keep a note on the job", async ({ 
   await expect(rounds).toContainText("Round 2/4");
   await expect(card.getByRole("img", { name: "Round 2 of 4" })).toBeVisible();
 
-  // The note: Cancel with changes asks first; Save persists it.
+  // The note: Cancel with changes asks first; Save persists it, shown as Markdown.
   await card.getByRole("link").click();
   await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}$/);
   await expect(
@@ -89,12 +89,18 @@ test("track interview rounds on the board and keep a note on the job", async ({ 
   await page.getByRole("button", { name: "Discard" }).click();
   await expect(note).toHaveCount(0);
   await page.getByRole("button", { name: "Add a note" }).filter({ visible: true }).click();
-  await note.fill("Round 2: system design on Friday.");
+  await note.fill("**Round 2**: system design on Friday.\nPrep: https://example.com/prep");
   await page.getByRole("button", { name: "Save" }).filter({ visible: true }).click();
   await expect(note).toHaveCount(0);
   await page.reload();
   const notes = page.getByRole("region", { name: "Notes" }).filter({ visible: true });
   await expect(notes).toContainText("Round 2: system design on Friday.");
+  await expect(notes.locator("strong")).toHaveText("Round 2");
+  await expect(notes.getByRole("link", { name: "https://example.com/prep" })).toHaveAttribute(
+    "href",
+    "https://example.com/prep",
+  );
+  await expect(notes.locator("br")).toHaveCount(1); // a newline stays a line break
   await expect(notes.getByRole("button", { name: "Edit" })).toBeVisible();
 });
 
