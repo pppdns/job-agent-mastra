@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fetch origin's base branch and fast-forward local `main` to it, so new worktrees and the main
 # checkout start current. Fast-forward only: skipped if `main` has unpushed commits or its checkout
-# has uncommitted changes. Run by the SessionStart hook; run it by hand after a PR merges.
+# has uncommitted changes. Run by the SessionStart hook; run it by hand after merging into main.
 # Usage: scripts/sync-main.sh [any checkout of this repo]
 cd "${1:-$(dirname "$0")/..}" || exit 0
 base="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
