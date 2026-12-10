@@ -17,6 +17,8 @@ const STATUS_WORDS: Record<JobStatus, RegExp> = {
   applied: /\bappl(y|ied|ying|ication)/i,
   interviewing: /interview|\bcall\b|screen/i,
   offer: /\boffer/i,
+  no_reply:
+    /no (reply|response|answer)|(didn'?t|haven'?t|hasn'?t|never) (hear|heard|reply|replied|respond|responded|get back|got back)|ghost/i,
   rejected: /reject|declin|turned (me )?down|\bno longer\b|didn'?t get|not (moving|progress)/i,
   dismissed: /dismiss|archive|not interested|\bpass\b|\bskip\b|\bdrop\b|\bignore\b|discard/i,
 };
@@ -74,7 +76,8 @@ export const setJobStatusTool = createTool({
   id: "set_job_status",
   description:
     "Set where a saved job stands in the user's own search: new, shortlisted, to_apply (decided " +
-    "to apply, not applied yet), applied, interviewing, offer, rejected or dismissed. Rejected and dismissed archive the job; any " +
+    "to apply, not applied yet), applied, interviewing, offer, no_reply (applied, never heard back), " +
+    "rejected or dismissed. No_reply, rejected and dismissed archive the job; any " +
     "other status unarchives it. Only when the user asks for it in their message; the app refuses " +
     "it in a turn that read a listing or web page. Bookkeeping only; nothing is sent anywhere.",
   inputSchema: z.object({

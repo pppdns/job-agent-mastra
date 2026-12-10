@@ -399,7 +399,7 @@ export async function searchJobIds(db: Db, text: string, limit = 5): Promise<str
 }
 
 /**
- * Sets the user's pipeline status. Closing statuses (rejected, dismissed) archive the job;
+ * Sets the user's pipeline status. Closing statuses (`CLOSED_JOB_STATUSES`) archive the job;
  * moving back to an open status unarchives it. Setting the current status again is a no-op.
  * Drafts, snapshots and approvals are untouched. Returns undefined for an unknown job.
  */

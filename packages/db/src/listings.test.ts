@@ -153,7 +153,7 @@ describe("dismissClosedListing", () => {
     expect(job?.listingClosed).toEqual({ ...evidence, previousStatus: "shortlisted" });
   });
 
-  it.each(["applied", "interviewing", "offer", "rejected", "dismissed"] as const)(
+  it.each(["applied", "interviewing", "offer", "no_reply", "rejected", "dismissed"] as const)(
     "never touches a %s job",
     async (status) => {
       const id = await discovered(1, 80);

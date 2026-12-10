@@ -27,6 +27,10 @@ describe("set_job_status", () => {
       archived: false,
     });
     expect(await updateJobStatus(db, id, "dismissed")).toMatchObject({ archived: true });
+    expect(await updateJobStatus(db, id, "no_reply")).toMatchObject({
+      status: "no_reply",
+      archived: true,
+    });
     expect(await updateJobStatus(db, "nope", "applied")).toMatchObject({ ok: false });
   });
 });
@@ -47,6 +51,8 @@ describe("find_saved_jobs", () => {
     ).toEqual([applied, dismissed].sort());
     // Asking for a closing status includes archived jobs.
     expect(ids(await findSavedJobs(db, { status: "dismissed" }))).toEqual([dismissed]);
+    await updateJobStatus(db, applied, "no_reply");
+    expect(ids(await findSavedJobs(db, { status: "no_reply" }))).toEqual([applied]);
   });
 });
 
@@ -78,6 +84,14 @@ describe("statusChangeRefusal", () => {
     expect(statusChangeRefusal([user("I applied to Acme today, mark it")], "applied")).toBeNull();
     expect(statusChangeRefusal([user("Not interested in Contoso")], "dismissed")).toBeNull();
     expect(statusChangeRefusal([user("I decided to apply to Acme")], "to_apply")).toBeNull();
+    for (const text of [
+      "Never heard back from Contoso",
+      "No reply from Acme, close it",
+      "Acme didn't get back to me",
+      "I got ghosted by Initech",
+    ]) {
+      expect(statusChangeRefusal([user(text)], "no_reply")).toBeNull();
+    }
     expect(
       statusChangeRefusal([user("I applied"), toolCall("find_saved_jobs")], "applied"),
     ).toBeNull();
@@ -88,6 +102,9 @@ describe("statusChangeRefusal", () => {
       /doesn't ask for "applied"/,
     );
     expect(statusChangeRefusal([], "applied")).toMatch(/no user request/);
+    expect(statusChangeRefusal([user("Dismiss the Contoso one")], "no_reply")).toMatch(
+      /doesn't ask for "no_reply"/,
+    );
   });
 
   it("refuses a message that carries an attached PDF, however short", () => {

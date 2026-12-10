@@ -151,7 +151,7 @@ Each milestone adds its own deterministic tests and eval fixtures; M9 completes 
 - [x] [`docs/lessons.md`](lessons.md): lessons and Mastra-specific decisions (2026-11-10).
 
 ### M10 — Job tracking (simple CRM) + learning preferences early
-- [x] `app_jobs.status` (`new → shortlisted → to_apply → applied → interviewing → offer`, `rejected`, `dismissed`) with `status_changed_at` and `archived_at`; closing statuses archive, reopening unarchives, manual (un)archive keeps the status. Re-score skips archived jobs.
+- [x] `app_jobs.status` (`new → shortlisted → to_apply → applied → interviewing → offer`, `no_reply`, `rejected`, `dismissed`) with `status_changed_at` and `archived_at`; closing statuses archive, reopening unarchives, manual (un)archive keeps the status. Re-score skips archived jobs.
 - [x] `/jobs` as a compact table: status tabs with counts (Active, each open status, Archived), FTS search, sort, inline status menu; same menu on the job page.
 - [x] `set_job_status` tool (no approval, only on the user's request; the injection eval forbids it); `find_saved_jobs` filters by status.
 - [x] While the profile is thin (no hard requirement or < 6 facts), the copilot ends each assessment with 1–2 preference questions that decide that job; answers become profile proposals.

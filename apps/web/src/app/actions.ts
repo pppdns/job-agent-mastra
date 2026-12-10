@@ -80,7 +80,7 @@ export async function setChatArchived(threadId: string, archived: boolean): Prom
 
 const jobIdSchema = z.string().min(1).max(64);
 
-/** The user's own pipeline status for a job (rejected/dismissed archive it). */
+/** The user's own pipeline status for a job (closing statuses archive it). */
 export async function setJobStatusAction(jobId: string, status: string): Promise<void> {
   await setJobStatus(await appDb(), jobIdSchema.parse(jobId), z.enum(JOB_STATUSES).parse(status));
   refresh();

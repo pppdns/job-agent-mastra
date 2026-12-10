@@ -289,6 +289,8 @@ describe("job status", () => {
     expect(dismissed?.archivedAt).toBeInstanceOf(Date);
     const rejected = await setJobStatus(db, job.id, "rejected");
     expect(rejected?.archivedAt?.getTime()).toBe(dismissed?.archivedAt?.getTime());
+    const noReply = await setJobStatus(db, job.id, "no_reply");
+    expect(noReply).toMatchObject({ status: "no_reply", archivedAt: dismissed?.archivedAt });
     const reopened = await setJobStatus(db, job.id, "shortlisted");
     expect(reopened?.archivedAt).toBeNull();
   });

@@ -38,6 +38,7 @@ const STATUS_STYLE: Record<JobStatus, string> = {
   applied: "text-muted-foreground",
   interviewing: "border-info/40 bg-info/10 text-info",
   offer: "border-info/60 bg-info/15 font-semibold text-info",
+  no_reply: "text-muted-foreground",
   rejected: "text-muted-foreground",
   dismissed: "text-muted-foreground",
 };

@@ -14,6 +14,7 @@ describe("job emphasis", () => {
     ]);
     expect(open("applied")).toBe(false);
     expect(open("rejected")).toBe(false);
+    expect(open("no_reply")).toBe(false);
     expect(fitMatters({ status: "shortlisted", archivedAt: new Date() })).toBe(false);
   });
 

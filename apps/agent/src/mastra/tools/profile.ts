@@ -11,6 +11,7 @@ import {
 import {
   type Assessment,
   allPoints,
+  CLOSED_JOB_STATUSES,
   companyLine,
   JOB_STATUSES,
   type JobStatus,
@@ -66,7 +67,7 @@ export async function findSavedJobs(
 ) {
   const { query, status } = input;
   const includeArchived =
-    input.includeArchived ?? (status === "rejected" || status === "dismissed");
+    input.includeArchived ?? (status !== undefined && CLOSED_JOB_STATUSES.includes(status));
   // Filter before limiting, so archived or other-status hits don't crowd out eligible ones.
   const jobs = query
     ? await listJobs(db, await searchJobIds(db, query, MAX_SEARCH_CANDIDATES))
@@ -96,7 +97,7 @@ export const findSavedJobsTool = createTool({
     "Find saved jobs by company, title, location or assessment text (e.g. 'Acme platform'; " +
     "at most 5 matches) and/or by pipeline status (e.g. status 'applied' for 'what did I apply " +
     "to?'). Archived jobs are left out unless includeArchived is true or the status is " +
-    "rejected/dismissed. If several could be what the user means, ask which one.",
+    "no_reply, rejected or dismissed. If several could be what the user means, ask which one.",
   inputSchema: z
     .object({
       query: z.string().trim().min(1).max(200).optional(),

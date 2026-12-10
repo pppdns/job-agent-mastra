@@ -12,7 +12,7 @@ const STAGE_TABS: readonly JobTab[] = ["applied", "interviewing", "offer"];
 export const showsStageAge = (tab: JobTab) => STAGE_TABS.includes(tab);
 
 /** Waiting on the employer or closed: the fit judgement no longer drives anything. */
-const FIT_SETTLED: readonly JobStatus[] = ["applied", "rejected", "dismissed"];
+const FIT_SETTLED: readonly JobStatus[] = ["applied", "no_reply", "rejected", "dismissed"];
 
 export const fitMatters = (job: Pick<JobOverview, "status" | "archivedAt">) =>
   !job.archivedAt && !FIT_SETTLED.includes(job.status);

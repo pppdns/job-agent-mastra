@@ -6,6 +6,7 @@ export const JOB_STATUSES = [
   "applied",
   "interviewing",
   "offer",
+  "no_reply",
   "rejected",
   "dismissed",
 ] as const;
@@ -18,12 +19,13 @@ export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
   applied: "Applied",
   interviewing: "Interviewing",
   offer: "Offer",
+  no_reply: "No reply",
   rejected: "Rejected",
   dismissed: "Dismissed",
 };
 
 /** Statuses that close a job: setting one archives it. */
-export const CLOSED_JOB_STATUSES: readonly JobStatus[] = ["rejected", "dismissed"];
+export const CLOSED_JOB_STATUSES: readonly JobStatus[] = ["no_reply", "rejected", "dismissed"];
 
 /** Statuses in progress, in pipeline order: the columns of the board. */
 export const PIPELINE_STATUSES = [
