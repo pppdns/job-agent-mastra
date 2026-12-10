@@ -525,9 +525,11 @@ describe("setJobLabels", () => {
     const labelled = await setJobLabels(db, job.id, [
       { text: " Referral ", important: false },
       { text: "Call  Anna", important: true },
+      { text: "Send portfolio", important: false, action: true },
     ]);
     const stored = [
       { text: "Call Anna", important: true },
+      { text: "Send portfolio", important: false, action: true },
       { text: "Referral", important: false },
     ];
     expect(labelled?.labels).toEqual(stored);
