@@ -95,7 +95,7 @@ test("track interview rounds on the board and keep a note on the job", async ({ 
   await page.reload();
   const notes = page.getByRole("region", { name: "Notes" }).filter({ visible: true });
   await expect(notes).toContainText("Round 2: system design on Friday.");
-  await expect(notes.locator("strong")).toHaveText("Round 2");
+  await expect(notes.locator('[data-streamdown="strong"]')).toHaveText("Round 2");
   await expect(notes.getByRole("link", { name: "https://example.com/prep" })).toHaveAttribute(
     "href",
     "https://example.com/prep",
