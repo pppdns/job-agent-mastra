@@ -90,7 +90,9 @@ test("mark a job as top on its page, see the badge and filter by it", async ({ p
   await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}$/);
   const star = page.getByRole("button", { name: "Mark top" });
   await star.click();
-  await expect(page.getByRole("button", { name: "Top", pressed: true })).toBeVisible();
+  // The star turns at once and stays disabled until the save lands; a page load before that
+  // would abort it.
+  await expect(page.getByRole("button", { name: "Top", pressed: true })).toBeEnabled();
   await expect(page.getByRole("button", { name: /^Status of / })).toHaveText("New");
 
   // The list shows the badge, and "Top only" keeps just top jobs.
@@ -159,6 +161,8 @@ test("add your own labels, mark them important or as actions and edit them from 
   await page.keyboard.press("Escape");
 
   // The list row shows both, the important one first; the row menu edits them.
+  // A full page load drops label saves still queued: wait until they have all landed.
+  await expect(page.getByRole("group", { name: "Labels" })).toHaveAttribute("aria-busy", "false");
   await page.goto("/jobs");
   await expect(rowLabels).toHaveText(["Call Anna (important)", "Referral (action)"]);
   await expect(rowLabels.first()).toHaveAttribute("data-important", "true");

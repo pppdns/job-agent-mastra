@@ -19,10 +19,10 @@ import { saveFailed } from "@/lib/app-update";
 
 /**
  * A job's labels with optimistic saving: each change is saved at once, and a second change before
- * the refresh lands builds on the first.
+ * the refresh lands builds on the first. `saving` stays true until every save has landed.
  */
 export function useJobLabels(jobId: string, labels: readonly JobLabel[] | null) {
-  const [, start] = useTransition();
+  const [saving, start] = useTransition();
   const [current, setCurrent] = useOptimistic<JobLabel[]>(labels ? [...labels] : []);
   const save = (next: JobLabel[]) =>
     start(async () => {
@@ -35,7 +35,7 @@ export function useJobLabels(jobId: string, labels: readonly JobLabel[] | null) 
         saveFailed(error);
       }
     });
-  return [current, save] as const;
+  return [current, save, saving] as const;
 }
 
 /** The two flags a label can carry, each with its own toggle. */
@@ -231,9 +231,13 @@ export function JobLabelsField({
   labels: readonly JobLabel[] | null;
   muted?: boolean;
 }) {
-  const [current, save] = useJobLabels(jobId, labels);
+  const [current, save, saving] = useJobLabels(jobId, labels);
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <fieldset
+      aria-label="Labels"
+      aria-busy={saving}
+      className="flex min-w-0 flex-wrap items-center gap-1"
+    >
       <JobLabels labels={current} muted={muted} />
       <Popover>
         <PopoverTrigger asChild>
@@ -246,6 +250,6 @@ export function JobLabelsField({
           <LabelsEditor labels={current} onChange={save} />
         </PopoverContent>
       </Popover>
-    </div>
+    </fieldset>
   );
 }

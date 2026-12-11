@@ -180,6 +180,8 @@ test("reorder cards within a column by their handle, and keep the order", async 
   await page.keyboard.press("Space");
   await expect.poll(order).toEqual(companies);
 
+  // The new order shows at once; reload only once it is saved, or the reload aborts the save.
+  await expect(column.getByRole("list").first()).toHaveAttribute("aria-busy", "false");
   await page.reload();
   await expect.poll(order).toEqual(companies);
 });

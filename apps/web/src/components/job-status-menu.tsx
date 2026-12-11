@@ -74,7 +74,8 @@ export function JobStatusMenu({
   // Optimistic, so a second toggle before the refresh lands undoes the first.
   const [optimisticTop, setOptimisticTop] = useOptimistic(top);
   const [labelsOpen, setLabelsOpen] = useState(false);
-  // Set when "Labels…" closes the menu, so the menu doesn't pull focus back from the editor.
+  // Set when "Labels…" closes the menu: the editor opens once the menu has closed, and the menu
+  // doesn't pull focus back from it.
   const openingLabels = useRef(false);
   const trigger = (
     <DropdownMenuTrigger asChild>
@@ -103,6 +104,9 @@ export function JobStatusMenu({
           if (!openingLabels.current) return;
           openingLabels.current = false;
           event.preventDefault();
+          // Open only now, once the menu is gone: while its close animation still runs, its
+          // layer can dismiss the new popover (seen under load).
+          setLabelsOpen(true);
         }}
       >
         <DropdownMenuRadioGroup
@@ -133,7 +137,6 @@ export function JobStatusMenu({
           <DropdownMenuItem
             onSelect={() => {
               openingLabels.current = true;
-              setLabelsOpen(true);
             }}
           >
             <TagIcon />

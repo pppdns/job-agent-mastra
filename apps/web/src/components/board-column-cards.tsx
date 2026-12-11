@@ -47,7 +47,7 @@ export function BoardColumnCards({
   status: PipelineStatus;
   cards: BoardCard[];
 }) {
-  const [, start] = useTransition();
+  const [saving, start] = useTransition();
   const [failed, setFailed] = useState(false);
   const [order, setOrder] = useOptimistic(cards.map((c) => c.job.id));
   const byId = new Map(cards.map((c) => [c.job.id, c]));
@@ -102,7 +102,7 @@ export function BoardColumnCards({
       }}
     >
       <SortableContext items={order} strategy={verticalListSortingStrategy}>
-        <ul className="flex flex-col gap-2">
+        <ul aria-busy={saving} className="flex flex-col gap-2">
           {ordered.map(({ job, age }) => (
             <SortableCard key={job.id} job={job} age={age} handle={ordered.length > 1} />
           ))}
