@@ -36,6 +36,7 @@ import {
   belowThresholdJobs,
   companyJobCounts,
   companyJobs,
+  jobListFacets,
   jobTabCounts,
   keepJob,
   listJobsPage,
@@ -47,6 +48,7 @@ import {
 import { addSource, setJobStatus, setJobTop, upsertJob } from "./jobs";
 import { decideApproval, proposeProfileChange } from "./profile";
 import { jobs, postings } from "./schema";
+import { jobTagsOf, rebuildJobTags, setJobTagOverride } from "./tags";
 
 let db: Db;
 let runId: string;
@@ -151,7 +153,7 @@ describe("listJobsPage", () => {
     expect(page.jobs.map((j) => j.id)).toEqual([strong, t90, t70, weak, pending]);
   });
 
-  it("filters by source, score, posted date, unseen and top; keeps search order for latest", async () => {
+  it("filters by score, age, unseen and top; keeps search order for latest", async () => {
     const a = await discovered("a", 90, { postedAt: new Date(now.getTime() - 2 * DAY) });
     const b = await discovered("b", 65, {
       source: "linkedin",
@@ -161,9 +163,10 @@ describe("listJobsPage", () => {
     const ids = (q: Parameters<typeof listJobsPage>[1]) =>
       listJobsPage(db, q).then((r) => r.jobs.map((j) => j.id));
     const base = { tab: "active" as const, sort: "latest" as const, limit: 10, offset: 0 };
-    expect(await ids({ ...base, source: "linkedin" })).toEqual([b]);
     expect(await ids({ ...base, minScore: 80 })).toEqual([a]);
-    expect(await ids({ ...base, postedWithinDays: 7 })).toEqual([a]);
+    expect(await ids({ ...base, postedMaxDays: 7 })).toEqual([a]);
+    expect(await ids({ ...base, postedMinDays: 7, postedMaxDays: 14 })).toEqual([b]);
+    expect(await ids({ ...base, postedMinDays: 14 })).toEqual([]);
     expect(await ids({ ...base, unseen: true })).toEqual([a]);
     await setJobTop(db, b, true);
     expect(await ids({ ...base, top: true })).toEqual([b]);
@@ -180,6 +183,91 @@ describe("listJobsPage", () => {
     const counts = await jobTabCounts(db, {});
     expect(counts).toMatchObject({ active: 2, new: 1, shortlisted: 1, archived: 1, dismissed: 0 });
     expect((await jobTabCounts(db, { minScore: 80 })).active).toBe(1);
+  });
+});
+
+describe("tags", () => {
+  const facts = (over: Partial<ListingFacts> = {}): ListingFacts => ({
+    workMode: "remote",
+    workModeQuote: "Remote",
+    remoteScope: "unspecified",
+    scopeQuote: null,
+    places: [{ place: "Hungary", basis: "residence", quote: "Hungary" }],
+    signals: [],
+    openSignals: [],
+    officeDays: null,
+    salary: null,
+    levels: [],
+    languages: [{ name: "Golang", required: true, quote: "Go" }],
+    roleFocus: [],
+    aiFocus: null,
+    travel: null,
+    employmentType: null,
+    timezone: null,
+    recruiter: null,
+    headerPlaces: [],
+    levelFrom: null,
+    ...over,
+  });
+  const values = (tags: { kind: string; value: string }[], kind: string) =>
+    tags
+      .filter((t) => t.kind === kind)
+      .map((t) => t.value)
+      .sort();
+
+  it("derives tags when facts are saved, filters and counts on them", async () => {
+    const a = await discovered("a", 90, { title: "Senior Backend Engineer" });
+    const b = await discovered("b", 90, { title: "Staff AI Engineer" });
+    await discovered("c", 90, { title: "Frontend Developer" });
+    await saveFacts(db, a, { facts: facts(), version: FACTS_VERSION, decision: null });
+    await saveFacts(db, b, {
+      facts: facts({ languages: [], aiFocus: { quote: "LLM" } }),
+      version: FACTS_VERSION,
+      decision: null,
+    });
+    const page = await listJobsPage(db, { tab: "active", sort: "latest", limit: 10, offset: 0 });
+    const tagsOf = (id: string) => page.jobs.find((j) => j.id === id)?.tags ?? [];
+    expect(values(tagsOf(a), "tech")).toEqual(["Go"]);
+    expect(values(tagsOf(a), "country")).toEqual(["Hungary"]);
+    expect(values(tagsOf(b), "ai")).toEqual(["yes"]);
+
+    const ids = (tags: Record<string, string[]>) =>
+      listJobsPage(db, { tab: "active", sort: "latest", limit: 10, offset: 0, tags }).then((r) =>
+        r.jobs.map((j) => j.id).sort(),
+      );
+    expect(await ids({ level: ["senior", "staff"] })).toEqual([a, b].sort());
+    expect(await ids({ level: ["senior", "staff"], ai: ["yes"] })).toEqual([b]);
+    expect(await ids({ tech: ["Go"] })).toEqual([a]);
+
+    const facets = await jobListFacets(db, { tab: "active" });
+    expect(facets.level).toEqual(
+      expect.arrayContaining([
+        { value: "senior", count: 1 },
+        { value: "staff", count: 1 },
+      ]),
+    );
+    expect(facets.category?.find((f) => f.value === "frontend")?.count).toBe(1);
+  });
+
+  it("keeps the user's corrections when facts are read again, and back to the listing", async () => {
+    const a = await discovered("a", 90, { title: "Senior Backend Engineer" });
+    await saveFacts(db, a, { facts: facts(), version: FACTS_VERSION, decision: null });
+    const set = await setJobTagOverride(db, a, "level", ["staff", "nonsense"]);
+    expect(values(set?.tags ?? [], "level")).toEqual(["staff"]);
+    await saveFacts(db, a, { facts: facts(), version: FACTS_VERSION, decision: null });
+    expect(values((await jobTagsOf(db, a)).tags, "level")).toEqual(["staff"]);
+    const reset = await setJobTagOverride(db, a, "level", null);
+    expect(values(reset?.tags ?? [], "level")).toEqual(["senior"]);
+    expect(reset?.overrides).toBeNull();
+  });
+
+  it("rebuilds outdated tags at startup", async () => {
+    const a = await discovered("a", 90, { title: "Founding Engineer" });
+    await db.update(jobs).set({ tagsVersion: null }).where(eq(jobs.id, a));
+    expect(await rebuildJobTags(db)).toBeGreaterThanOrEqual(1);
+    expect(values((await jobTagsOf(db, a)).tags, "level")).toEqual(["founding"]);
+    // The board marked it remote: no facts yet, still a remote job.
+    expect(values((await jobTagsOf(db, a)).tags, "work_mode")).toEqual(["remote"]);
   });
 });
 
@@ -274,9 +362,10 @@ describe("location eligibility", () => {
     openSignals: [],
     officeDays: null,
     salary: null,
-    level: null,
+    levels: [],
     languages: [],
     roleFocus: [],
+    aiFocus: null,
     travel: null,
     employmentType: null,
     timezone: null,
@@ -359,6 +448,22 @@ describe("location eligibility", () => {
     await setEligibility(plain, "open");
     expect(await countAwaitingExtraction(db, FACTS_VERSION)).toBe(1);
     expect(await countAwaitingExtraction(db, FACTS_VERSION + 1)).toBe(2);
+  });
+
+  it("limits the facts backfill to jobs the list shows", async () => {
+    const shown = await discovered("a", 80);
+    await discovered("b", 20); // under the triage threshold: hidden
+    const queue = await jobsAwaitingExtraction(db, {
+      version: FACTS_VERSION,
+      limit: 10,
+      visibleAt: DEFAULT_SEARCH_SETTINGS.triageThreshold,
+    });
+    expect(queue.map((j) => j.id)).toEqual([shown]);
+    expect(
+      await countAwaitingExtraction(db, FACTS_VERSION, {
+        visibleAt: DEFAULT_SEARCH_SETTINGS.triageThreshold,
+      }),
+    ).toBe(1);
   });
 
   it("re-derives eligibility from stored facts without a model", async () => {

@@ -1,7 +1,9 @@
 import type { EligibilityDecision, ListingFacts } from "@copilot/shared";
 import { and, desc, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { visibleJobs } from "./discovery";
 import type { Db } from "./index";
 import { jobs } from "./schema";
+import { refreshJobTags } from "./tags";
 import { serializeWrites } from "./write-lock";
 
 // Listing facts per job (`ListingFacts`, extracted once per listing version by the fast model,
@@ -26,13 +28,21 @@ const worthFacts = sql`(${jobs.origin} = 'chat' OR ${jobs.status} != 'new' OR ${
 /** Discovered jobs still waiting for triage, or jobs the user deals with (chat, acted, kept). */
 const beforeTriage = sql`(${jobs.origin} = 'chat' OR ${jobs.status} != 'new' OR ${jobs.keptAt} IS NOT NULL OR ${jobs.triageScore} IS NULL)`;
 
-const awaiting = (version: number, untriagedOnly = false) =>
+type AwaitingScope = {
+  /** Only jobs triage will look at next (and the user's own); the backfill takes all. */
+  untriagedOnly?: boolean;
+  /** Only jobs the list shows at this triage threshold (`visibleJobs`): the facts backfill. */
+  visibleAt?: number;
+};
+
+const awaiting = (version: number, scope: AwaitingScope = {}) =>
   and(
     isNull(jobs.archivedAt),
     or(isNull(jobs.factsVersion), lt(jobs.factsVersion, version)),
     worthFacts,
     hasListing,
-    untriagedOnly ? beforeTriage : undefined,
+    scope.untriagedOnly ? beforeTriage : undefined,
+    scope.visibleAt !== undefined ? visibleJobs(scope.visibleAt) : undefined,
   );
 
 export type ExtractionCandidate = { id: string; title: string | null; company: string | null };
@@ -43,18 +53,13 @@ export type ExtractionCandidate = { id: string; title: string | null; company: s
  */
 export async function jobsAwaitingExtraction(
   db: Db,
-  input: {
-    version: number;
-    limit: number;
-    /** Only jobs triage will look at next (and the user's own); the backfill takes all. */
-    untriagedOnly?: boolean;
-  },
+  input: AwaitingScope & { version: number; limit: number },
 ): Promise<ExtractionCandidate[]> {
   if (input.limit <= 0) return [];
   return db
     .select({ id: jobs.id, title: jobs.title, company: jobs.company })
     .from(jobs)
-    .where(awaiting(input.version, input.untriagedOnly))
+    .where(awaiting(input.version, input))
     .orderBy(
       sql`(${jobs.origin} = 'chat' OR ${jobs.status} != 'new' OR ${jobs.keptAt} IS NOT NULL) DESC`,
       desc(jobs.createdAt),
@@ -62,29 +67,42 @@ export async function jobsAwaitingExtraction(
     .limit(input.limit);
 }
 
-export async function countAwaitingExtraction(db: Db, version: number): Promise<number> {
-  const [row] = await db.select({ n: sql<number>`count(*)` }).from(jobs).where(awaiting(version));
+export async function countAwaitingExtraction(
+  db: Db,
+  version: number,
+  scope: AwaitingScope = {},
+): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)` })
+    .from(jobs)
+    .where(awaiting(version, scope));
   return row?.n ?? 0;
 }
 
-/** Stores a job's verified facts and the eligibility decided from them (null without a home). */
+/**
+ * Stores a job's verified facts and the eligibility decided from them (null without a home),
+ * and derives its tags again.
+ */
 export function saveFacts(
   db: Db,
   jobId: string,
   input: { facts: ListingFacts; version: number; decision: EligibilityDecision | null },
 ): Promise<void> {
-  return serializeWrites(db, async () => {
-    await db
-      .update(jobs)
-      .set({
-        facts: input.facts,
-        factsVersion: input.version,
-        extractedAt: new Date(),
-        eligibility: input.decision?.eligibility ?? null,
-        eligibilityQuote: input.decision?.quote ?? null,
-      })
-      .where(eq(jobs.id, jobId));
-  });
+  return serializeWrites(db, () =>
+    db.transaction(async (tx) => {
+      await tx
+        .update(jobs)
+        .set({
+          facts: input.facts,
+          factsVersion: input.version,
+          extractedAt: new Date(),
+          eligibility: input.decision?.eligibility ?? null,
+          eligibilityQuote: input.decision?.quote ?? null,
+        })
+        .where(eq(jobs.id, jobId));
+      await refreshJobTags(tx, jobId);
+    }),
+  );
 }
 
 /**

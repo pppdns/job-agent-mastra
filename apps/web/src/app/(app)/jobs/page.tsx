@@ -4,6 +4,7 @@ import {
   companyJobCounts,
   currentPreferences,
   type JobOverview,
+  jobListFacets,
   jobTabCounts,
   listJobsPage,
   postingSourcesByJob,
@@ -52,7 +53,6 @@ import { jobAge, stageAge } from "@/lib/job-age";
 import { jobChips, overviewChipInput } from "@/lib/job-chips";
 import { fitMatters, quietStatus, showsStageAge } from "@/lib/job-emphasis";
 import {
-  defaultSort,
   hasFilters,
   JOB_SORTS,
   JOB_TAB_LABELS,
@@ -61,6 +61,7 @@ import {
   type JobListParams,
   type JobTab,
   jobListHref,
+  jobListQuery,
   parseJobListParams,
   withParams,
 } from "@/lib/job-list";
@@ -99,17 +100,19 @@ async function JobList({ searchParams }: Pick<PageProps<"/jobs">, "searchParams"
   const db = await appDb();
   const ids = params.q ? await searchJobIds(db, params.q, MAX_SEARCH_RESULTS) : undefined;
   const filters = {
-    source: params.source,
     minScore: params.minScore,
-    postedWithinDays: params.postedWithinDays,
+    postedMinDays: params.posted?.min,
+    postedMaxDays: params.posted?.max,
+    tags: params.tags,
     unseen: params.unseen,
     top: params.top,
   };
-  const [counts, assessed, staleTriage, screenedCount] = await Promise.all([
+  const [counts, assessed, staleTriage, screenedCount, facets] = await Promise.all([
     jobTabCounts(db, { ...filters, ids }),
     assessedJobCounts(db),
     staleTriageCount(db),
     screenedTotal(db),
+    params.tab === "screened" ? {} : jobListFacets(db, { tab: params.tab, ids }),
   ]);
   const allCounts = { ...counts, screened: screenedCount };
   if (
@@ -137,7 +140,7 @@ async function JobList({ searchParams }: Pick<PageProps<"/jobs">, "searchParams"
         {params.tab !== "screened" && <SortToggle params={params} />}
         {!params.q && assessed.active > 0 && <RescoreAllButton count={assessed.active} />}
       </div>
-      {params.tab !== "screened" && <JobFilters params={params} />}
+      {params.tab !== "screened" && <JobFilters params={params} facets={facets} />}
       <StatusTabs params={params} counts={allCounts} />
       {params.tab === "screened" ? (
         <ScreenedOut params={params} />
@@ -392,17 +395,9 @@ function SearchForm({ params }: { params: JobListParams }) {
           className="pl-8"
         />
         {/* Keep tab, sort and filters; a new search starts on page 1. */}
-        {params.tab !== "active" && <input type="hidden" name="tab" value={params.tab} />}
-        {params.sort !== defaultSort(params.tab) && (
-          <input type="hidden" name="sort" value={params.sort} />
-        )}
-        {params.source && <input type="hidden" name="source" value={params.source} />}
-        {params.minScore && <input type="hidden" name="min" value={params.minScore} />}
-        {params.postedWithinDays && (
-          <input type="hidden" name="posted" value={params.postedWithinDays} />
-        )}
-        {params.unseen && <input type="hidden" name="unseen" value="1" />}
-        {params.top && <input type="hidden" name="top" value="1" />}
+        {[...jobListQuery({ ...params, q: "", page: 1 })].map(([name, value]) => (
+          <input key={name} type="hidden" name={name} value={value} />
+        ))}
       </form>
     </search>
   );

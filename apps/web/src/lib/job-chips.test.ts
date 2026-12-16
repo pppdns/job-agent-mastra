@@ -30,9 +30,10 @@ const facts = (over: Partial<ListingFacts> = {}): ListingFacts => ({
   openSignals: [],
   officeDays: null,
   salary: null,
-  level: null,
+  levels: [],
   languages: [],
   roleFocus: [],
+  aiFocus: null,
   travel: null,
   employmentType: null,
   timezone: null,
@@ -74,7 +75,7 @@ describe("jobChips", () => {
     const { primary } = chips(
       facts({
         salary: { min: 120_000, max: 150_000, currency: "EUR", period: "year", quote: "€120–150k" },
-        level: { level: "staff", quote: "Staff Engineer" },
+        levels: [{ level: "staff", quote: "Staff Engineer" }],
       }),
       "open",
     );
@@ -164,10 +165,42 @@ describe("jobChips", () => {
       "open",
     );
     expect(secondary.map((c) => [c.label, c.tone])).toEqual([
-      ["PHP", "destructive"],
       ["ML research / training", "destructive"],
+      ["PHP", "destructive"],
       ["Travel: frequent travel", "destructive"],
       ["TypeScript", "success"],
     ]);
+  });
+
+  it("reads level, category, tech and AI from tags, with the user's corrections", () => {
+    const job = {
+      facts: facts({
+        levels: [{ level: "senior", quote: "Senior" }],
+        languages: [{ name: "Golang", required: true, quote: "Golang" }],
+        aiFocus: { quote: "build LLM agents" },
+      }),
+      eligibility: "open" as const,
+      eligibilityQuote: null,
+      tags: [
+        { kind: "level", value: "staff" },
+        { kind: "level", value: "senior" },
+        { kind: "category", value: "backend" },
+        { kind: "tech", value: "Go" },
+        { kind: "ai", value: "yes" },
+        { kind: "work_mode", value: "hybrid" },
+        { kind: "country", value: "Austria" },
+      ] as const,
+      tagOverrides: { level: ["staff", "senior"], work_mode: ["hybrid"], country: ["Austria"] },
+    };
+    const { primary, secondary } = jobChips({ ...job, tags: [...job.tags] }, prefs);
+    expect(primary.map((c) => [c.label, c.hint])).toEqual([
+      ["Hybrid · Austria", "Set by you."],
+      ["No salary", "The listing states no pay."],
+      ["Staff", "Set by you."],
+      ["Senior", "Set by you."],
+    ]);
+    expect(secondary.find((c) => c.label === "Go")?.quote).toBe("Golang");
+    expect(secondary.find((c) => c.key === "ai")?.quote).toBe("build LLM agents");
+    expect(secondary.some((c) => c.label === "Backend")).toBe(true);
   });
 });

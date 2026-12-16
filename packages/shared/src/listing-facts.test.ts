@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { levelFromTitle } from "./job-tags";
 import {
   companyLine,
   decideEligibility,
   type ListingFactsInput,
-  levelFromTitle,
   listingFactsSchema,
   recruiterPost,
   verifyFacts,
@@ -22,9 +22,10 @@ const NONE: ListingFactsInput = {
   openSignals: [],
   officeDays: null,
   salary: null,
-  level: null,
+  levels: [],
   languages: [],
   roleFocus: [],
+  aiFocus: null,
   travel: null,
   employmentType: null,
   timezone: null,
@@ -92,11 +93,14 @@ describe("verifyFacts", () => {
 
   it("takes the level from the title first, and reads board header places", () => {
     const facts = verifyFacts(
-      { ...NONE, level: { level: "senior", quote: "Pay" } },
+      { ...NONE, levels: [{ level: "senior", quote: "Pay" }] },
       "Remote: yes (Poland, Hungary)\n\nPay",
-      "Staff Engineer",
+      "Senior/Staff Engineer",
     );
-    expect(facts.level).toEqual({ level: "staff", quote: "Staff Engineer" });
+    expect(facts.levels).toEqual([
+      { level: "senior", quote: "Senior/Staff Engineer" },
+      { level: "staff", quote: "Senior/Staff Engineer" },
+    ]);
     expect(facts.levelFrom).toBe("title");
     expect(facts.headerPlaces).toEqual(["Poland, Hungary"]);
   });

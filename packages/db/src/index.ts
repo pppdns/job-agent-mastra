@@ -6,6 +6,7 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { backfillAtsKeys, backfillCompanyKeys, backfillPostedDates } from "./jobs";
 import { findWorkspaceRoot, resolveDatabaseUrl } from "./paths";
 import * as schema from "./schema";
+import { rebuildJobTags } from "./tags";
 
 export * from "./assessments";
 export * from "./ats";
@@ -48,6 +49,7 @@ export type {
 } from "./schema";
 export * as schema from "./schema";
 export { DISCOVERY_STEPS } from "./schema";
+export * from "./tags";
 export * from "./uploads";
 export { canonicalWebUrl } from "./url";
 
@@ -67,6 +69,7 @@ export async function migrateDb(db: Db): Promise<void> {
   await backfillPostedDates(db);
   await backfillCompanyKeys(db);
   await backfillAtsKeys(db);
+  await rebuildJobTags(db);
 }
 
 /**

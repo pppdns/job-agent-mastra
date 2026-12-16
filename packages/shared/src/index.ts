@@ -29,6 +29,7 @@ export * from "./assessment";
 export * from "./attachment";
 export * from "./job-labels";
 export * from "./job-status";
+export * from "./job-tags";
 export * from "./listing-facts";
 export * from "./location-block";
 export * from "./posted-date";

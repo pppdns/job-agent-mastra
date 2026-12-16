@@ -31,6 +31,7 @@ import {
   type SourceRunResult,
   searchSettings,
 } from "./schema";
+import { refreshJobTags } from "./tags";
 import { canonicalWebUrl } from "./url";
 import { serializeWrites } from "./write-lock";
 
@@ -453,6 +454,8 @@ async function promote(db: Db, row: Posting, now: Date): Promise<boolean> {
     retrievedAt: now,
   });
   await db.update(postings).set({ jobId: job.id }).where(eq(postings.id, row.id));
+  // A remote-only board's posting can settle the work mode.
+  await db.transaction((tx) => refreshJobTags(tx, job.id));
   return created;
 }
 

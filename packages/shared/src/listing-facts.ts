@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { salaryFiguresMissing } from "./assessment";
+import { levelsFromTitle, MAX_CATEGORIES } from "./job-tags";
 import { quoteInSources } from "./location-block";
 import { companyKey, normalizeText, SALARY_PERIODS } from "./posting";
 import {
@@ -18,7 +19,7 @@ import { type Eligibility, type Home, matchCommutes, matchPlaces } from "./remot
 // decides on its own whether a job is hidden. Measured in apps/agent/src/evals/location-scope.
 
 /** Bump when the extraction schema or prompt changes: jobs extracted earlier are redone. */
-export const FACTS_VERSION = 4;
+export const FACTS_VERSION = 5;
 
 /** Starts every extraction prompt (the mock model answers it with facts). */
 export const EXTRACT_MARKER = "Extract the listing facts.";
@@ -98,20 +99,32 @@ export const listingFactsSchema = z.object({
     })
     .nullable()
     .describe("Only when the listing states figures; never estimate"),
-  level: z.object({ level: z.enum(JOB_LEVELS), quote }).nullable(),
+  levels: z
+    .array(z.object({ level: z.enum(JOB_LEVELS), quote }))
+    .max(3)
+    .describe("Every seniority level the listing states for this role; empty when none"),
   languages: z
     .array(
       z.object({
-        name: z.string().describe("e.g. TypeScript, Python, Go"),
-        required: z.boolean().describe("Required or the main language, not a nice-to-have"),
+        name: z
+          .string()
+          .describe("One technology per item, e.g. TypeScript, Python, Go, React, Kubernetes"),
+        required: z
+          .boolean()
+          .describe("Required or a main technology of the role, not a nice-to-have"),
         quote,
       }),
     )
-    .max(6),
+    .max(8)
+    .describe("Main programming languages, frameworks and platforms the role works with"),
   roleFocus: z
     .array(z.object({ focus: z.enum(ROLE_FOCUS), quote }))
-    .max(2)
+    .max(MAX_CATEGORIES)
     .describe("Only what dominates the role, not every task mentioned"),
+  aiFocus: z
+    .object({ quote })
+    .nullable()
+    .describe("Only when building AI/LLM/ML systems is a main part of the role"),
   travel: z.object({ frequency: z.enum(TRAVEL_LIMITS), quote }).nullable(),
   employmentType: z.object({ type: z.enum(EMPLOYMENT_TYPES), quote }).nullable(),
   timezone: z.object({ text: z.string().max(80), quote }).nullable(),
@@ -131,13 +144,21 @@ export const listingFactsSchema = z.object({
 });
 export type ListingFactsInput = z.infer<typeof listingFactsSchema>;
 
+type LevelItem = { level: JobLevel; quote: string };
+
 /** Verified facts as stored on the job: every quote is in the listing. */
-export type ListingFacts = Omit<ListingFactsInput, "recruiter"> & {
+export type ListingFacts = Omit<ListingFactsInput, "recruiter" | "levels" | "aiFocus"> & {
   /** Missing in facts extracted before version 4. */
   recruiter?: ListingFactsInput["recruiter"];
+  /** Every level, the title's first (version 5+; read through `factLevels`). */
+  levels?: LevelItem[];
+  /** The one level of facts extracted before version 5. */
+  level?: LevelItem | null;
+  /** The role builds AI/LLM/ML systems (version 5+). */
+  aiFocus?: ListingFactsInput["aiFocus"];
   /** Places from a board header line ("Remote: yes (A, B)"), read without a model. */
   headerPlaces: string[];
-  /** Where `level` came from: the title (deterministic) or an extracted quote. */
+  /** Where the levels came from: the title (deterministic) or extracted quotes. */
   levelFrom: "title" | "listing" | null;
 };
 
@@ -156,9 +177,15 @@ export const EXTRACT_INSTRUCTIONS = `Extract, from one job listing, the facts a 
 - openSignals: hints the hire may be elsewhere: remote_option (remote work possible on a hybrid or on-site role), location_flexible ("work from wherever you're based", "we'd love to hear from you if you live further away"), distributed_team (team spread over many countries), contractors_any_country.
 - officeDays: office days a week for hybrid work.
 - salary: only figures the listing states (min and max as numbers, e.g. "€70–90k" is 70000 and 90000), with currency and period. One figure is both min and max.
-- level: the seniority the listing states in words (founding, head for head of / director / manager of managers, lead for team or tech lead; "Mid-Senior" is senior). Null when it only gives years of experience.
-- languages: the main programming languages the role uses (required: true) or explicitly lists as a plus (required: false); at most 6.
-- roleFocus: what the role is mainly about, from the fixed list: one, or two when the title and the core responsibilities name both. Never a supporting skill, a side duty, the product's domain (a security product doesn't make a security role), or a nice-to-have. people_management only when the role manages people as a main duty; customer_facing only for sales engineering, pre-sales or client delivery as the main job. Empty when unsure.
+- levels: every seniority level the listing states in words for this role (founding, head for head of / director / manager of managers, lead for team or tech lead; "Mid-Senior" is senior; "Senior or Staff" is both). Empty when it only gives years of experience.
+- languages: the main technologies the role works with: programming languages, frameworks, databases, cloud and infrastructure platforms, ML libraries. One name per item ("TypeScript", not "JavaScript/TypeScript"). required: true for what the role uses day to day or requires; false for what the listing explicitly calls a plus. Never spoken languages, soft skills, methods or generic concepts (APIs, microservices, CI/CD, LLMs). Main ones first; at most 8.
+- roleFocus: what the role is mainly about, from the fixed list: one, or up to three when the title and the core responsibilities name them. Never a supporting skill, a side duty, the product's domain (a security product doesn't make a security role), or a nice-to-have.
+  - applied_ai: building products with AI, LLMs, agents, RAG or ML models; ml_research: training models, research.
+  - forward_deployed: works embedded with customers, building and deploying the product on their side ("forward deployed", "deployment engineer").
+  - generalist: a software engineer across the stack with no dominant focus (e.g. "Software Engineer", "Product Engineer" without a named specialty).
+  - architect: designing systems or solutions is the main job. people_management only when the role manages people as a main duty; customer_facing only for sales engineering, solutions engineering, pre-sales or client delivery as the main job.
+  - Empty when unsure.
+- aiFocus: only when building AI systems is a main part of the role: LLM features, agents, RAG, ML models or their training, serving or evaluation. Not when AI is only the company's product or domain, a tool the team uses (Copilot, Cursor), or a nice-to-have. Quote the words that show it.
 - travel: how often the role requires travel, when stated (none, quarterly = a few times a year incl. team offsites, monthly, frequent = client sites or more than monthly).
 - employmentType: employee, contractor, or either, when stated. timezone: an hours requirement in a few words ("US Eastern hours").
 - recruiter: only when a recruiter, recruitment or staffing agency, headhunter or investor posts the job for a separate client company that will employ the hire. Signs: "our client", "my client", "on behalf of", "hiring for one of …", "we're working with …", or the hiring company described only in the third person ("this early-stage startup is building", "the company", "they") by a poster that isn't that company, often an agency name in the Company line (Recruitment, Recruiting, Talent, Staffing, Search). Quote the listing's words that show it. null when the employer posts its own job (its own talent team or in-house recruiters count as the employer), and null for a consultancy, outsourcer or staffing firm that employs the hire itself and places them on client projects. The Company line names the account that posted, which for a recruiter post is the agency. employer: the client's name when the listing states it anywhere (also in the duties or benefits), else null.
@@ -190,24 +217,6 @@ function titlePlaces(title: string | null) {
   return place && title ? [{ place, basis: "listed" as const, quote: title }] : [];
 }
 
-/** Highest level a title names, deterministically ("Staff / Principal" → principal). */
-export function levelFromTitle(title: string | null): JobLevel | null {
-  if (!title) return null;
-  const t = title.toLowerCase();
-  const rules: [JobLevel, RegExp][] = [
-    ["founding", /\bfounding\b/],
-    ["head", /\bhead of\b|\bdirector\b|\bvp\b|\bvice president\b/],
-    ["principal", /\bprincipal\b/],
-    ["staff", /\bstaff\b(?! (?:accountant|nurse))/],
-    ["lead", /\b(?:tech|team|engineering|technical) lead\b|\blead\b/],
-    ["senior", /\bsenior\b|\bsr\b\.?/],
-    ["mid", /\bmid(?:-| )?level\b|\bintermediate\b/],
-    ["junior", /\bjunior\b|\bjr\b\.?|\bentry(?:-| )level\b|\bgraduate\b/],
-  ];
-  if (/\bmember of (?:the )?technical staff\b/.test(t)) return null;
-  return rules.find(([, re]) => re.test(t))?.[0] ?? null;
-}
-
 /**
  * Drops every item whose quote isn't in the listing (and salary figures the listing doesn't
  * state); adds the board header places and the title's level.
@@ -237,8 +246,8 @@ export function verifyFacts(
     ).length === 0
       ? raw.salary
       : null;
-  const titleLevel = levelFromTitle(title);
-  const listed = one(raw.level);
+  const titleLevels = levelsFromTitle(title);
+  const listed = keep(raw.levels);
   const recruiter = one(raw.recruiter);
   return {
     ...raw,
@@ -258,10 +267,12 @@ export function verifyFacts(
     openSignals: keep(raw.openSignals),
     officeDays: one(raw.officeDays),
     salary,
-    level: titleLevel ? { level: titleLevel, quote: title ?? "" } : listed,
-    levelFrom: titleLevel ? "title" : listed ? "listing" : null,
+    levels:
+      titleLevels.length > 0 ? titleLevels.map((level) => ({ level, quote: title ?? "" })) : listed,
+    levelFrom: titleLevels.length > 0 ? "title" : listed.length > 0 ? "listing" : null,
     languages: keep(raw.languages),
     roleFocus: keep(raw.roleFocus),
+    aiFocus: one(raw.aiFocus),
     travel: one(raw.travel),
     employmentType: one(raw.employmentType),
     timezone: one(raw.timezone),

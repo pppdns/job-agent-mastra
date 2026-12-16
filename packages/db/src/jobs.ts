@@ -23,6 +23,7 @@ import {
   type SourceProvider,
   sources,
 } from "./schema";
+import { refreshJobTags } from "./tags";
 import { canonicalWebUrl } from "./url";
 import { serializeWrites } from "./write-lock";
 
@@ -135,6 +136,7 @@ export async function upsertJobUnlocked(
       .returning();
     if (!job) throw new Error("job insert returned no row");
     await reindexJob(tx, job.id);
+    await refreshJobTags(tx, job.id);
     return { job, created: true };
   });
 }
@@ -481,6 +483,7 @@ export async function setJobTitle(db: Db, jobId: string, title: string): Promise
         .where(eq(jobs.id, jobId))
         .returning();
       await reindexJob(tx, jobId);
+      await refreshJobTags(tx, jobId);
       return updated;
     }),
   );

@@ -508,3 +508,115 @@ export function matchCommutes(places: readonly string[], home: Home): PlaceMatch
   if (results.includes("covers")) return "covers";
   return results.includes("excludes") ? "excludes" : "unknown";
 }
+
+// ---------- countries and regions a listing names (filter tags) ----------
+
+/** Display names of the regions a listing may name, by their first alias in `REGIONS`. */
+const REGION_LABELS: Record<string, string> = {
+  europe: "Europe",
+  "european union": "EU",
+  emea: "EMEA",
+  "central europe": "Central & Eastern Europe",
+  cet: "CET time zone",
+  "western europe": "Western Europe",
+  dach: "DACH",
+  nordics: "Nordics",
+  benelux: "Benelux",
+  baltics: "Baltics",
+  iberia: "Iberia",
+  "uk and ireland": "UK & Ireland",
+  "north america": "North America",
+  americas: "Americas",
+  latam: "Latin America",
+  apac: "APAC",
+  "middle east": "Middle East",
+  africa: "Africa",
+};
+
+/** Regions a long country list collapses into, smallest first. */
+const COLLAPSE_REGIONS = REGIONS.filter(([names]) => names[0] !== "cet")
+  .map(([names, countries]) => ({ label: REGION_LABELS[names[0] ?? ""] ?? "", countries }))
+  .filter((r) => r.label)
+  .sort((a, b) => a.countries.length - b.countries.length);
+
+/** Continents for a list no single region covers. */
+const CONTINENTS: { label: string; countries: string[] }[] = [
+  { label: "Europe", countries: EUROPE },
+  { label: "North America", countries: ["united states", "canada", "mexico"] },
+  { label: "Latin America", countries: LATAM },
+  { label: "APAC", countries: APAC },
+  { label: "Middle East", countries: MIDDLE_EAST },
+  { label: "Africa", countries: AFRICA },
+];
+
+/** More countries than this in one listing: it names a region, so the region is the tag. */
+export const MAX_LISTED_COUNTRIES = 5;
+
+const SMALL_WORDS = new Set(["and", "of", "the"]);
+/** "bosnia and herzegovina" → "Bosnia and Herzegovina". */
+export const countryLabel = (name: string) =>
+  name
+    .split(" ")
+    .map((w, i) => (i > 0 && SMALL_WORDS.has(w) ? w : `${w[0]?.toUpperCase() ?? ""}${w.slice(1)}`))
+    .join(" ");
+
+/** Every country name the tables know, as display names (the tag editor's choices). */
+export const KNOWN_COUNTRIES = [...COUNTRIES].map(countryLabel).sort();
+/** Every region tag, as display names. */
+export const KNOWN_REGIONS = ["Worldwide", ...Object.values(REGION_LABELS)];
+
+/** One place part ("Berlin", "EMEA", "Remote (US)") → a country or a region; null when unknown. */
+function partTag(raw: string): { country?: string; region?: string } | null {
+  const full = normalizeText(raw);
+  if (!full) return null;
+  const pick = (name: string) => {
+    if (GLOBAL.has(name)) return { region: "Worldwide" };
+    const c = country(name);
+    if (COUNTRIES.has(c)) return { country: c };
+    if (CITIES[name]) return { country: CITIES[name] };
+    if (US_STATES.includes(name)) return { country: "united states" };
+    const region = REGIONS.find(([names]) => names.includes(name));
+    const label = region && REGION_LABELS[region[0][0] ?? ""];
+    return label ? { region: label } : null;
+  };
+  return pick(full) ?? pick(full.replace(FILLER, " ").replace(/\s+/g, " ").trim());
+}
+
+/**
+ * The countries and regions a listing's places name, as display names: countries as named
+ * (cities and US states become their country), regions as regions. A list of more than
+ * `MAX_LISTED_COUNTRIES` countries becomes the smallest region that holds them all, else their
+ * continents. A hierarchy ("Austin, TX, United States") counts once, as its country.
+ */
+export function placeTags(places: readonly string[]): { countries: string[]; regions: string[] } {
+  const countries = new Set<string>();
+  const regions = new Set<string>();
+  for (const place of places) {
+    const parts = place
+      .split(/[,;/|()•·]|\s+(?:and|or|&|\+)\s+|\s+-\s+|\s+–\s+/i)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const whole = partTag(place);
+    const tags = whole ? [whole] : parts.map(partTag);
+    // A trailing state code ("Austin, TX") is the US.
+    const last = parts.length > 1 ? normalizeText(parts[parts.length - 1] ?? "") : "";
+    if (!tags.some((t) => t?.country) && US_STATE_CODES.has(last)) {
+      tags.push({ country: "united states" });
+    }
+    for (const tag of tags) {
+      if (tag?.country) countries.add(tag.country);
+      if (tag?.region) regions.add(tag.region);
+    }
+  }
+  if (countries.size > MAX_LISTED_COUNTRIES) {
+    const all = [...countries];
+    const region = COLLAPSE_REGIONS.find((r) => all.every((c) => r.countries.includes(c)));
+    if (region) regions.add(region.label);
+    else {
+      for (const c of CONTINENTS)
+        if (all.some((n) => c.countries.includes(n))) regions.add(c.label);
+    }
+    countries.clear();
+  }
+  return { countries: [...countries].map(countryLabel), regions: [...regions] };
+}

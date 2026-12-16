@@ -7,6 +7,7 @@ import type {
   ProfileFactKind,
   ResearchTopic,
   StoredLocationBlock,
+  TagOverrides,
 } from "@copilot/shared";
 import {
   DISCOVERY_SOURCES,
@@ -15,12 +16,14 @@ import {
   POSTED_BASES,
   PROFILE_FACT_KINDS,
   SALARY_PERIODS,
+  TAG_KINDS,
 } from "@copilot/shared";
 import { sql } from "drizzle-orm";
 import {
   blob,
   index,
   integer,
+  primaryKey,
   real,
   sqliteTable,
   text,
@@ -99,6 +102,10 @@ export const jobs = sqliteTable(
      */
     eligibility: text("eligibility", { enum: ELIGIBILITY }),
     eligibilityQuote: text("eligibility_quote"),
+    /** The user's corrections of the job's tags, per kind (`effectiveTags`); null = none. */
+    tagOverrides: text("tag_overrides", { mode: "json" }).$type<TagOverrides>(),
+    /** `TAGS_VERSION` the job's `app_job_tags` rows were derived with; null = never. */
+    tagsVersion: integer("tags_version"),
     /** The user kept a job the screen or triage would hide. */
     keptAt: integer("kept_at", { mode: "timestamp_ms" }),
     /** When the daily listing check last looked at this job's links (null = never). */
@@ -125,6 +132,25 @@ export const jobs = sqliteTable(
     index("app_jobs_archived_status_idx").on(t.archivedAt, t.status),
     index("app_jobs_company_key_idx").on(t.companyKey),
     index("app_jobs_eligibility_idx").on(t.eligibility),
+  ],
+);
+
+/**
+ * A job's filter tags (`jobTags` from title and listing facts, the user's overrides applied):
+ * what /jobs filters and counts on. Rewritten whole per job (`writeJobTags`).
+ */
+export const jobTags = sqliteTable(
+  "app_job_tags",
+  {
+    jobId: text("job_id")
+      .notNull()
+      .references(() => jobs.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: TAG_KINDS }).notNull(),
+    value: text("value").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.jobId, t.kind, t.value] }),
+    index("app_job_tags_kind_value_idx").on(t.kind, t.value),
   ],
 );
 

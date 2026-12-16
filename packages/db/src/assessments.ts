@@ -7,6 +7,7 @@ import {
   type Eligibility,
   type JobLabel,
   type JobStatus,
+  type JobTag,
   type ListingFacts,
   moneyAmounts,
   type PostedBasis,
@@ -14,6 +15,7 @@ import {
   SOURCED_EVIDENCE_CLASSES,
   type StoredLocationBlock,
   salaryFiguresMissing,
+  type TagOverrides,
 } from "@copilot/shared";
 import { and, desc, eq, inArray, max, sql } from "drizzle-orm";
 import { getSearchSettings, visibleJobs } from "./discovery";
@@ -208,6 +210,10 @@ export type JobOverview = {
   eligibilityQuote: string | null;
   /** When the user first opened a discovered job (null = a new, unseen match). */
   seenAt: Date | null;
+  /** Filter tags as the user sees them (`app_job_tags`, corrections applied). */
+  tags: JobTag[];
+  /** Kinds the user corrected (their values replace the listing's). */
+  tagOverrides: TagOverrides | null;
 };
 
 export type ListJobsOptions = {
@@ -275,6 +281,10 @@ export const overviewColumns = {
   eligibility: jobs.eligibility,
   eligibilityQuote: jobs.eligibilityQuote,
   seenAt: jobs.seenAt,
+  tagOverrides: jobs.tagOverrides,
+  tagsJson: sql<
+    string | null
+  >`(select json_group_array(json_object('kind', t.kind, 'value', t.value)) from app_job_tags t where t.job_id = "app_jobs"."id")`,
   draftVersion: sql<
     number | null
   >`(select max(version) from app_job_drafts d where d.job_id = "app_jobs"."id")`,
@@ -289,20 +299,25 @@ export const overviewColumns = {
   postedBasis: sql<PostedBasis | null>`(select s.posted_basis from app_sources s ${sql.raw(DATED_LISTING_SOURCE)})`,
 };
 
-type OverviewRow = Omit<JobOverview, "postedAt" | "summary" | "profileStale" | "hasNotes"> & {
+type OverviewRow = Omit<
+  JobOverview,
+  "postedAt" | "summary" | "profileStale" | "hasNotes" | "tags"
+> & {
   hasNotes: number | boolean;
+  tagsJson: string | null;
   draftAssessment: string | null;
   postedAtMs: number | null;
 };
 
 /** A selected `overviewColumns` row as a `JobOverview`. */
 export function toOverview(
-  { draftAssessment, postedAtMs, ...row }: OverviewRow,
+  { draftAssessment, postedAtMs, tagsJson, ...row }: OverviewRow,
   profileVersion: number,
 ): JobOverview {
   return {
     ...row,
     hasNotes: Boolean(row.hasNotes),
+    tags: tagsJson ? (JSON.parse(tagsJson) as JobTag[]) : [],
     postedAt: postedAtMs === null ? null : new Date(postedAtMs),
     summary: summaryOf(draftAssessment),
     profileStale: row.draftProfileVersion !== null && row.draftProfileVersion !== profileVersion,

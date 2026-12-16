@@ -1,11 +1,22 @@
 import {
-  type DiscoverySource,
   JOB_STATUSES,
   type JobStatus,
   PIPELINE_STATUSES,
   type PipelineStatus,
 } from "@copilot/shared";
-import { and, count, desc, eq, gte, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { type JobOverview, latestAssessmentSql, overviewColumns, toOverview } from "./assessments";
 import { getSearchSettings, visibleJobs } from "./discovery";
 import { locationOpen } from "./facts";
@@ -13,6 +24,7 @@ import type { Db } from "./index";
 import { setJobStatus } from "./jobs";
 import { currentProfileVersion } from "./profile";
 import { jobs, postings } from "./schema";
+import { type TagFacets, type TagFilters, tagConditions, tagFacets } from "./tags";
 import { serializeWrites } from "./write-lock";
 
 // The /jobs read model at volume: one page of jobs with tab, filters and order applied in SQL,
@@ -22,12 +34,16 @@ import { serializeWrites } from "./write-lock";
 export type JobListTab = "active" | "archived" | JobStatus;
 
 export type JobListFilters = {
-  /** Only jobs found on this source (discovery). */
-  source?: DiscoverySource;
   /** Only jobs whose match score (fit level or triage) reaches this. */
   minScore?: number;
-  /** Only jobs posted within this many days (by the listing's posted date). */
-  postedWithinDays?: number;
+  /**
+   * Only jobs at least / at most this many days old: since the listing's posted date, else
+   * since the job was added (the Age pill's basis).
+   */
+  postedMinDays?: number;
+  postedMaxDays?: number;
+  /** Per tag kind, the values a job must have one of (kinds combine with AND). */
+  tags?: TagFilters;
   /** Only discovered matches not opened yet. */
   unseen?: boolean;
   /** Only jobs the user marked as top choices. */
@@ -69,6 +85,9 @@ const postedAt = sql`(select s.posted_at from app_sources s where s.job_id = "ap
   and s.posted_at is not null and (s.kind != 'web' or s.url = "app_jobs"."canonical_url")
   order by s.retrieved_at desc limit 1)`;
 
+/** The date a job's age counts from: posted, else added (as the Age pill). */
+const ageFrom = sql`coalesce(${postedAt}, ${jobs.createdAt})`;
+
 function tabCondition(tab: JobListTab): SQL | undefined {
   if (tab === "archived") return isNotNull(jobs.archivedAt);
   if (tab === "active") return isNull(jobs.archivedAt);
@@ -76,14 +95,12 @@ function tabCondition(tab: JobListTab): SQL | undefined {
 }
 
 function filterConditions(filters: JobListFilters, now: Date): (SQL | undefined)[] {
+  const daysAgo = (days: number) => now.getTime() - days * 86_400_000;
   return [
-    filters.source
-      ? sql`exists (select 1 from app_postings p where p.job_id = "app_jobs"."id" and p.source = ${filters.source})`
-      : undefined,
     filters.minScore !== undefined ? gte(matchScoreSql, filters.minScore) : undefined,
-    filters.postedWithinDays !== undefined
-      ? gte(postedAt, now.getTime() - filters.postedWithinDays * 86_400_000)
-      : undefined,
+    filters.postedMinDays !== undefined ? lte(ageFrom, daysAgo(filters.postedMinDays)) : undefined,
+    filters.postedMaxDays !== undefined ? gte(ageFrom, daysAgo(filters.postedMaxDays)) : undefined,
+    ...tagConditions(filters.tags ?? {}),
     filters.unseen ? and(eq(jobs.origin, "discovery"), isNull(jobs.seenAt)) : undefined,
     filters.top ? isNotNull(jobs.topAt) : undefined,
   ];
@@ -172,6 +189,26 @@ export async function jobTabCounts(
     }
   }
   return counts;
+}
+
+/**
+ * How many jobs of the tab (and search) carry each tag value, ignoring the other filters, so a
+ * filter menu always offers every value the tab has.
+ */
+export async function jobListFacets(
+  db: Db,
+  query: { tab: JobListTab; ids?: string[] },
+): Promise<TagFacets> {
+  if (query.ids?.length === 0) return {};
+  const settings = await getSearchSettings(db);
+  return tagFacets(
+    db,
+    and(
+      visibleJobs(settings.triageThreshold),
+      query.ids ? inArray(jobs.id, query.ids) : undefined,
+      tabCondition(query.tab),
+    ),
+  );
 }
 
 /** Active assessed jobs, and those assessed against an older profile (Re-score banner). */

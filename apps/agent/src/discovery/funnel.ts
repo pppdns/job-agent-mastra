@@ -161,8 +161,10 @@ async function triage(
     recorder,
     ...context,
     limit: extractLimit ?? budget.limits.maxExtract ?? budget.limits.maxTriage,
-    // Scheduled and triage runs read facts for what they triage; the backfill reads the rest.
+    // Scheduled and triage runs read facts for what they triage; the backfill reads the jobs
+    // the list shows (hidden ones are read again if they ever come back: kept or re-triaged).
     untriagedOnly: extractLimit === undefined,
+    visibleOnly: extractLimit !== undefined,
     onProgress: (done, total) => progress.work(done, total),
   });
   await progress.flush();

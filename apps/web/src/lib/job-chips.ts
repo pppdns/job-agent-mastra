@@ -1,21 +1,28 @@
 import {
   type Eligibility,
   type FitChip,
+  factLevels,
   formatPay,
   JOB_LEVEL_LABELS,
   type JobLevel,
+  type JobTag,
   type ListingFacts,
   matchPlace,
+  normalizeTech,
   type PreferenceLevel,
   type Preferences,
   parsePayText,
   ROLE_FOCUS_LABELS,
+  type RoleFocus,
+  type TagKind,
+  type TagOverrides,
   TRAVEL_LIMIT_LABELS,
   TRAVEL_LIMITS,
   toAnnual,
 } from "@copilot/shared";
 
-// The at-a-glance chips of a job: pure, from its verified listing facts, the eligibility code
+// The at-a-glance chips of a job: pure, from its tags (level, category, tech, AI, work mode,
+// country; the user's corrections applied), its verified listing facts, the eligibility code
 // decided, and the person's structured preferences. Colors carry meaning only: a preference
 // level, or how pay and place compare with the preferences. Dashed = not confirmed by the
 // listing ("?"). Every chip keeps the listing's words for its tooltip.
@@ -45,7 +52,21 @@ export type JobChipInput = {
   hardConflicts?: number;
   /** Labelled assessment points (hard conflicts, quoted strengths and weaknesses). */
   fitChips?: FitChip[];
+  /** The job's tags (`app_job_tags`); without them chips fall back to the facts. */
+  tags?: JobTag[];
+  /** Kinds the user corrected. */
+  tagOverrides?: TagOverrides | null;
 };
+
+const SET_BY_YOU = "Set by you.";
+
+/** A kind's tag values, or null when the job has no tags yet (then the facts decide). */
+function tagValues(job: JobChipInput, kind: TagKind): string[] | null {
+  if (!job.tags || job.tags.length === 0) return null;
+  return job.tags.filter((t) => t.kind === kind).map((t) => t.value);
+}
+
+const edited = (job: JobChipInput, kind: TagKind) => job.tagOverrides?.[kind] !== undefined;
 
 export const LEVEL_TONE: Record<PreferenceLevel, ChipTone> = {
   preferred: "success",
@@ -122,13 +143,17 @@ function workModeChip(job: JobChipInput, prefs: Preferences): Chip {
     };
   }
   const days = f.officeDays ? ` · ${f.officeDays.perWeek}d/wk` : "";
-  const mode = f.workMode;
+  const modeTag = tagValues(job, "work_mode")?.[0];
+  const mode = (modeTag ?? f.workMode) as ListingFacts["workMode"];
+  const countryOverride = edited(job, "country") ? tagValues(job, "country")?.[0] : undefined;
   const where =
-    mode === "remote"
-      ? placeLabel(f, prefs, "remote")
-      : mode === "unclear"
-        ? null
-        : placeLabel(f, prefs, "office");
+    countryOverride !== undefined
+      ? short(countryOverride, 18)
+      : mode === "remote"
+        ? placeLabel(f, prefs, "remote")
+        : mode === "unclear"
+          ? null
+          : placeLabel(f, prefs, "office");
   const base =
     mode === "remote"
       ? "Remote"
@@ -140,6 +165,15 @@ function workModeChip(job: JobChipInput, prefs: Preferences): Chip {
   const named = `${base}${where ? ` · ${where}` : ""}${mode === "hybrid" ? days : ""}`;
   const quote = job.eligibilityQuote ?? f.workModeQuote;
   const e = job.eligibility;
+  if (edited(job, "work_mode") || edited(job, "country")) {
+    const level = mode === "remote" ? prefs.workMode.remote : null;
+    return {
+      key: "mode",
+      label: named,
+      tone: level ? LEVEL_TONE[level] : "muted",
+      hint: SET_BY_YOU,
+    };
+  }
   if (e === "closed" || e === "likely_closed") {
     return {
       key: "mode",
@@ -231,17 +265,99 @@ function salaryChip(job: JobChipInput, prefs: Preferences): Chip {
   };
 }
 
-function levelChip(facts: ListingFacts | null, prefs: Preferences): Chip | null {
-  const level = facts?.level?.level;
-  if (!level) return null;
-  const pref = prefs.levels.find((l) => l.level === level)?.preference;
+function levelChips(job: JobChipInput, prefs: Preferences): Chip[] {
+  const facts = job.facts;
+  const listed = factLevels(facts);
+  const levels = (tagValues(job, "level") ?? listed.map((l) => l.level)).filter(
+    (l): l is JobLevel => l in JOB_LEVEL_LABELS,
+  );
+  const mine = edited(job, "level");
+  return levels.map((level) => {
+    const pref = prefs.levels.find((l) => l.level === level)?.preference;
+    return {
+      key: `level-${level}`,
+      label: JOB_LEVEL_LABELS[level],
+      tone: pref ? LEVEL_TONE[pref] : EXTREME_LEVELS.includes(level) ? "info" : "muted",
+      filled: EXTREME_LEVELS.includes(level) && pref !== "no" && pref !== "disliked",
+      hint: mine
+        ? SET_BY_YOU
+        : facts?.levelFrom === "title"
+          ? "From the job title."
+          : "As the listing states it.",
+      quote: mine ? null : listed.find((l) => l.level === level)?.quote,
+    };
+  });
+}
+
+/** The preference for a technology (a preference "Node.js/TypeScript" counts for both). */
+const techPref = (prefs: Preferences, name: string) =>
+  prefs.languages.find((l) => same(l.name, name) || normalizeTech(l.name).includes(name))?.level;
+
+function techChips(job: JobChipInput, prefs: Preferences): Chip[] {
+  const f = job.facts;
+  const tags = tagValues(job, "tech");
+  const languages = f?.languages ?? [];
+  const chips: Chip[] = [];
+  if (tags) {
+    const mine = edited(job, "tech");
+    for (const name of tags) {
+      const pref = techPref(prefs, name);
+      chips.push({
+        key: `lang-${name}`,
+        label: name,
+        tone: pref ? LEVEL_TONE[pref] : "muted",
+        hint: mine ? SET_BY_YOU : "A main technology of the role.",
+        quote: mine
+          ? null
+          : languages.find((l) => normalizeTech(l.name).includes(name) || same(l.name, name))
+              ?.quote,
+      });
+    }
+  }
+  for (const lang of languages) {
+    if (tags && lang.required) continue;
+    const pref = techPref(prefs, lang.name);
+    // Nice-to-haves only when they matter to you.
+    if (!lang.required && pref !== "preferred" && pref !== "no") continue;
+    chips.push({
+      key: `lang-${lang.name}`,
+      label: lang.required ? lang.name : `${lang.name} (plus)`,
+      tone: pref ? LEVEL_TONE[pref] : "muted",
+      hint: lang.required ? "A main language of the role." : "A plus, not required.",
+      quote: lang.quote,
+    });
+  }
+  return chips;
+}
+
+function categoryChips(job: JobChipInput, prefs: Preferences): Chip[] {
+  const listed = job.facts?.roleFocus ?? [];
+  const values = (tagValues(job, "category") ?? listed.map((r) => r.focus)).filter(
+    (c): c is RoleFocus => c in ROLE_FOCUS_LABELS,
+  );
+  const mine = edited(job, "category");
+  return values.map((focus) => {
+    const pref = prefs.roleFocus.find((r) => r.focus === focus)?.level;
+    return {
+      key: `focus-${focus}`,
+      label: ROLE_FOCUS_LABELS[focus],
+      tone: pref ? LEVEL_TONE[pref] : "muted",
+      hint: mine ? SET_BY_YOU : "What the role is mainly about.",
+      quote: mine ? null : listed.find((r) => r.focus === focus)?.quote,
+    };
+  });
+}
+
+function aiChip(job: JobChipInput): Chip | null {
+  const ai = tagValues(job, "ai");
+  if (!ai?.length) return null;
+  const mine = edited(job, "ai");
   return {
-    key: "level",
-    label: JOB_LEVEL_LABELS[level],
-    tone: pref ? LEVEL_TONE[pref] : EXTREME_LEVELS.includes(level) ? "info" : "muted",
-    filled: EXTREME_LEVELS.includes(level) && pref !== "no" && pref !== "disliked",
-    hint: facts?.levelFrom === "title" ? "From the job title." : "As the listing states it.",
-    quote: facts?.level?.quote,
+    key: "ai",
+    label: "AI-focused",
+    tone: "muted",
+    hint: mine ? SET_BY_YOU : "Building AI, LLM or ML systems is a main part of the role.",
+    quote: mine ? null : job.facts?.aiFocus?.quote,
   };
 }
 
@@ -277,29 +393,9 @@ function secondaryChips(job: JobChipInput, prefs: Preferences): Chip[] {
       hint: "The assessment found conflicts with your hard requirements.",
     });
   }
-  if (!f) return chips;
-  for (const lang of f.languages) {
-    const pref = prefs.languages.find((l) => same(l.name, lang.name))?.level;
-    // Nice-to-haves only when they matter to you.
-    if (!lang.required && pref !== "preferred" && pref !== "no") continue;
-    chips.push({
-      key: `lang-${lang.name}`,
-      label: lang.required ? lang.name : `${lang.name} (plus)`,
-      tone: pref ? LEVEL_TONE[pref] : "muted",
-      hint: lang.required ? "A main language of the role." : "A plus, not required.",
-      quote: lang.quote,
-    });
-  }
-  for (const focus of f.roleFocus) {
-    const pref = prefs.roleFocus.find((r) => r.focus === focus.focus)?.level;
-    chips.push({
-      key: `focus-${focus.focus}`,
-      label: ROLE_FOCUS_LABELS[focus.focus],
-      tone: pref ? LEVEL_TONE[pref] : "muted",
-      hint: "What the role is mainly about.",
-      quote: focus.quote,
-    });
-  }
+  const ai = aiChip(job);
+  chips.push(...categoryChips(job, prefs), ...(ai ? [ai] : []), ...techChips(job, prefs));
+  if (!f) return sortChips(chips);
   if (f.travel && f.travel.frequency !== "none") {
     const limit = prefs.travel.okUpTo;
     const over = limit
@@ -333,7 +429,11 @@ function secondaryChips(job: JobChipInput, prefs: Preferences): Chip[] {
       quote: f.timezone.quote,
     });
   }
-  // Meaningful colors first, then neutral facts.
+  return sortChips(chips);
+}
+
+/** Meaningful colors first, then neutral facts (stable within a tone). */
+function sortChips(chips: Chip[]): Chip[] {
   const order: Record<ChipTone, number> = {
     destructive: 0,
     success: 1,
@@ -350,8 +450,12 @@ export const overviewChipInput = (job: {
   eligibility: Eligibility | null;
   eligibilityQuote: string | null;
   summary: { salary?: string; counts: { hardConflicts: number }; fitChips?: FitChip[] } | null;
+  tags?: JobTag[];
+  tagOverrides?: TagOverrides | null;
 }): JobChipInput => ({
   facts: job.facts,
+  tags: job.tags,
+  tagOverrides: job.tagOverrides,
   eligibility: job.eligibility,
   eligibilityQuote: job.eligibilityQuote,
   salaryText: job.summary?.salary,
@@ -364,9 +468,8 @@ export function jobChips(
   job: JobChipInput,
   prefs: Preferences,
 ): { primary: Chip[]; secondary: Chip[] } {
-  const level = levelChip(job.facts, prefs);
   return {
-    primary: [workModeChip(job, prefs), salaryChip(job, prefs), ...(level ? [level] : [])],
+    primary: [workModeChip(job, prefs), salaryChip(job, prefs), ...levelChips(job, prefs)],
     secondary: secondaryChips(job, prefs),
   };
 }

@@ -38,10 +38,16 @@ export type Age = { label: string; short: string; tone: AgeTone; tooltip: string
 /** Statuses where freshness still matters: the user hasn't applied yet. */
 const DECIDING: readonly JobStatus[] = ["new", "shortlisted", "to_apply"];
 
+/** Age bounds in days of the pill's colors (the Posted filter's presets use the same). */
+export const AGE_FRESH_DAYS = 7;
+export const AGE_AGING_DAYS = 14;
+export const AGE_OLD_DAYS = 28;
+
 /**
  * The job's age for the jobs table: since it was posted when a listing says so, otherwise since
- * it was saved. While the user is still deciding, fresh (≤ 7 days) is `success` (apply early) and
- * over 30 days `warning` (may already be filled); after applying, or once archived, it's `muted`.
+ * it was saved. While the user is still deciding: ≤ 7 days `success` (apply early), 7–14 days
+ * `muted`, 14–28 days `warning`, over 28 days `destructive` (may already be filled); after
+ * applying, or once archived, it's `muted`.
  */
 export function jobAge(
   job: Pick<JobOverview, "postedAt" | "postedBasis" | "createdAt" | "status" | "archivedAt">,
@@ -62,11 +68,13 @@ export function jobAge(
     tone:
       !DECIDING.includes(job.status) || job.archivedAt
         ? "muted"
-        : days <= 7
+        : days <= AGE_FRESH_DAYS
           ? "success"
-          : days <= 30
+          : days <= AGE_AGING_DAYS
             ? "muted"
-            : "warning",
+            : days <= AGE_OLD_DAYS
+              ? "warning"
+              : "destructive",
     tooltip: posted
       ? `${postedVerb(posted.basis)} ${formatDay(posted.at, posted.basis)}${isApproximate(posted.basis) ? " (approximate)" : ""} · ${added}`
       : added,

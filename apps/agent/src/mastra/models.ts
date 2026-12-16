@@ -230,11 +230,12 @@ function mockFacts(prompt: string) {
           quote: pay[0],
         }
       : null,
-    level: null,
+    levels: [],
     languages: ["TypeScript", "Python", "Go"]
       .filter((name) => new RegExp(`\\b${name}\\b`).test(listing))
       .map((name) => ({ name, required: true, quote: name })),
     roleFocus: [],
+    aiFocus: null,
     travel: null,
     employmentType: null,
     timezone: null,

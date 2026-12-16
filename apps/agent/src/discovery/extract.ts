@@ -2,6 +2,7 @@ import {
   countAwaitingExtraction,
   currentPreferences,
   type Db,
+  getSearchSettings,
   jobsAwaitingExtraction,
   latestListingSource,
   saveFacts,
@@ -71,18 +72,20 @@ export async function extractJobs(
   deps: ExtractDeps & {
     budget: DiscoveryBudget;
     limit: number;
-    /** Only jobs triage will look at next (scheduled and triage runs); the backfill takes all. */
+    /** Only jobs triage will look at next (scheduled and triage runs). */
     untriagedOnly?: boolean;
+    /** Only jobs the list shows (the "Read listing facts" backfill). */
+    visibleOnly?: boolean;
     onProgress?: (done: number, total: number) => void;
   },
 ): Promise<ExtractOutcome> {
   const { db, budget } = deps;
+  const scope = {
+    untriagedOnly: deps.untriagedOnly,
+    visibleAt: deps.visibleOnly ? (await getSearchSettings(db)).triageThreshold : undefined,
+  };
   const [queue, preferences] = await Promise.all([
-    jobsAwaitingExtraction(db, {
-      version: FACTS_VERSION,
-      limit: deps.limit,
-      untriagedOnly: deps.untriagedOnly,
-    }),
+    jobsAwaitingExtraction(db, { version: FACTS_VERSION, limit: deps.limit, ...scope }),
     currentPreferences(db),
   ]);
   const total = queue.length;
@@ -115,7 +118,7 @@ export async function extractJobs(
     extracted,
     failed,
     errors,
-    pending: await countAwaitingExtraction(db, FACTS_VERSION),
+    pending: await countAwaitingExtraction(db, FACTS_VERSION, scope),
   };
 }
 

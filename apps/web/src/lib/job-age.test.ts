@@ -44,14 +44,14 @@ describe("jobAge", () => {
     ).toMatchObject({
       label: "Posted ~3w ago",
       short: "~3w",
-      tone: "muted",
+      tone: "warning",
       tooltip: `Posted ~${formatDay(ago(21))} (approximate) · Added ${formatDay(createdAt)}`,
     });
     expect(
       jobAge({ ...open, postedAt: ago(3), postedBasis: "reposted", createdAt }, now).label,
     ).toBe("Reposted ~3d ago");
     const exact = jobAge({ ...open, postedAt: ago(40), postedBasis: "exact", createdAt }, now);
-    expect(exact).toMatchObject({ label: "Posted 1mo ago", tone: "warning" });
+    expect(exact).toMatchObject({ label: "Posted 1mo ago", tone: "destructive" });
   });
 
   it("falls back to when the job was added", () => {
@@ -69,11 +69,13 @@ describe("jobAge", () => {
   it("tints by freshness while the user is still deciding", () => {
     const tone = (days: number) =>
       jobAge({ ...open, postedAt: null, postedBasis: null, createdAt: ago(days) }, now).tone;
-    expect([tone(7), tone(8), tone(30), tone(31)]).toEqual([
+    expect([tone(7), tone(8), tone(14), tone(15), tone(28), tone(29)]).toEqual([
       "success",
       "muted",
       "muted",
       "warning",
+      "warning",
+      "destructive",
     ]);
     const shortlisted = { ...open, status: "shortlisted" as const };
     expect(

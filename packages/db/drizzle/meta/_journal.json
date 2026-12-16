@@ -190,6 +190,13 @@
       "when": 1796205976030,
       "tag": "0026_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1797457918150,
+      "tag": "0027_job_tags",
+      "breakpoints": true
     }
   ]
 }

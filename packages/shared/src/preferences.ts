@@ -18,6 +18,8 @@ export const PREFERENCE_LEVEL_LABELS: Record<PreferenceLevel, string> = {
 /** What a role mainly is about; a fixed list so listings and preferences use the same words. */
 export const ROLE_FOCUS = [
   "applied_ai",
+  "forward_deployed",
+  "generalist",
   "full_stack",
   "frontend",
   "backend",
@@ -27,6 +29,7 @@ export const ROLE_FOCUS = [
   "ml_research",
   "mobile",
   "embedded",
+  "architect",
   "people_management",
   "customer_facing",
   "security",
@@ -35,17 +38,20 @@ export type RoleFocus = (typeof ROLE_FOCUS)[number];
 
 export const ROLE_FOCUS_LABELS: Record<RoleFocus, string> = {
   applied_ai: "Applied AI",
+  forward_deployed: "Forward deployed",
+  generalist: "General software engineer",
   full_stack: "Full stack",
   frontend: "Frontend",
   backend: "Backend",
-  infra_platform: "Infra / platform",
+  infra_platform: "Infrastructure / platform",
   sre: "SRE / ops",
-  data_pipelines: "Data pipelines",
+  data_pipelines: "Data engineering",
   ml_research: "ML research / training",
   mobile: "Mobile",
   embedded: "Embedded",
-  people_management: "People management",
-  customer_facing: "Customer-facing / pre-sales",
+  architect: "Architect",
+  people_management: "Engineering manager",
+  customer_facing: "Solutions / sales engineering",
   security: "Security",
 };
 
