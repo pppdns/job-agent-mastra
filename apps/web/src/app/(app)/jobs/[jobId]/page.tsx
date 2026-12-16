@@ -3,6 +3,7 @@ import {
   getJobDetail,
   type Job,
   jobPostings,
+  jobTagsOf,
   latestListingSource,
 } from "@copilot/db";
 import {
@@ -39,6 +40,7 @@ import { ChipEvidence, JobChips } from "@/components/job-chips";
 import { JobLabelsField } from "@/components/job-labels-editor";
 import { JobNotes } from "@/components/job-notes";
 import { JobStatusMenu } from "@/components/job-status-menu";
+import { JobTagsEditor } from "@/components/job-tags-editor";
 import { JobTitle } from "@/components/job-title";
 import { AssessButton } from "@/components/keep-buttons";
 import { ListingDocument } from "@/components/listing-document";
@@ -100,10 +102,11 @@ async function JobDetail({ params }: Pick<PageProps<"/jobs/[jobId]">, "params">)
   const db = await appDb();
   const detail = await getJobDetail(db, jobId);
   if (!detail) notFound();
-  const [postings, preferences, listing] = await Promise.all([
+  const [postings, preferences, listing, tagged] = await Promise.all([
     jobPostings(db, jobId),
     currentPreferences(db),
     latestListingSource(db, jobId),
+    jobTagsOf(db, jobId),
   ]);
   const { job, sources, draft, history, profileVersion, profileStale, claims, posted } = detail;
   // A recruiter post: the board's company is the agency, not the employer.
@@ -232,10 +235,13 @@ async function JobDetail({ params }: Pick<PageProps<"/jobs/[jobId]">, "params">)
             salaryText: draft?.assessment.salary,
             hardConflicts: draft?.assessment.hardConflicts.length,
             fitChips: draft ? assessmentSummary(draft.assessment).fitChips : undefined,
+            tags: tagged.tags,
+            tagOverrides: tagged.overrides,
           },
           preferences,
         )}
         read={job.facts !== null}
+        editor={<JobTagsEditor jobId={job.id} tags={tagged.tags} overrides={tagged.overrides} />}
       />
 
       {job.origin === "discovery" && (
@@ -402,26 +408,40 @@ async function JobDetail({ params }: Pick<PageProps<"/jobs/[jobId]">, "params">)
 }
 
 /** The job's chips and, folded, the listing's words each one rests on. */
-function AtAGlance({ chips, read }: { chips: ReturnType<typeof jobChips>; read: boolean }) {
+function AtAGlance({
+  chips,
+  read,
+  editor,
+}: {
+  chips: ReturnType<typeof jobChips>;
+  read: boolean;
+  editor: React.ReactNode;
+}) {
   return (
     <section aria-label="At a glance (job)" className="flex flex-col gap-2 rounded-xl border p-3">
       <JobChips {...chips} />
       {read ? (
         <Collapsible>
-          <CollapsibleTrigger asChild>
-            <Button variant="ghost" size="xs" className="group -ml-1.5 text-muted-foreground">
-              From the listing
-              <ChevronDownIcon className="transition-transform group-data-[state=open]:rotate-180" />
-            </Button>
-          </CollapsibleTrigger>
+          <div className="-ml-1.5 flex flex-wrap items-center gap-1">
+            <CollapsibleTrigger asChild>
+              <Button variant="ghost" size="xs" className="group text-muted-foreground">
+                From the listing
+                <ChevronDownIcon className="transition-transform group-data-[state=open]:rotate-180" />
+              </Button>
+            </CollapsibleTrigger>
+            {editor}
+          </div>
           <CollapsibleContent className="pt-1">
             <ChipEvidence chips={[...chips.primary, ...chips.secondary]} />
           </CollapsibleContent>
         </Collapsible>
       ) : (
-        <p className="text-xs text-muted-foreground">
-          The listing's facts haven't been read yet; the next discovery run reads them.
-        </p>
+        <div className="flex flex-wrap items-center gap-1">
+          <p className="text-xs text-muted-foreground">
+            The listing's facts haven't been read yet; the next discovery run reads them.
+          </p>
+          {editor}
+        </div>
       )}
     </section>
   );

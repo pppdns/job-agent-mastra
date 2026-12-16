@@ -29,6 +29,7 @@ import {
   setJobNotes,
   setJobStatus,
   setJobsStatus,
+  setJobTagOverride,
   setJobTitle,
   setJobTop,
 } from "@copilot/db";
@@ -53,6 +54,8 @@ import {
   type SearchSettings,
   screenPosting,
   searchSettingsSchema,
+  TAG_KINDS,
+  type TagKind,
 } from "@copilot/shared";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
@@ -126,6 +129,26 @@ const labelsSchema = z.array(jobLabelSchema).max(50);
 /** Sets the user's own labels on a job (UI only; normalized in `setJobLabels`). */
 export async function setJobLabelsAction(jobId: string, labels: JobLabel[]): Promise<void> {
   await setJobLabels(await appDb(), jobIdSchema.parse(jobId), labelsSchema.parse(labels));
+  refresh();
+}
+
+const tagValuesSchema = z.array(z.string().max(80)).max(60).nullable();
+
+/**
+ * The user's values for one kind of a job's tags (unknown values are dropped), or null to go
+ * back to what the listing says.
+ */
+export async function setJobTagOverrideAction(
+  jobId: string,
+  kind: TagKind,
+  values: string[] | null,
+): Promise<void> {
+  await setJobTagOverride(
+    await appDb(),
+    jobIdSchema.parse(jobId),
+    z.enum(TAG_KINDS).parse(kind),
+    tagValuesSchema.parse(values),
+  );
   refresh();
 }
 

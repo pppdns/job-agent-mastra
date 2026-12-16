@@ -28,6 +28,7 @@ export function FacetPicker({
   searchable = false,
   single = false,
   disabled = false,
+  showLabel = true,
   className,
 }: {
   label: string;
@@ -39,6 +40,8 @@ export function FacetPicker({
   /** Picking one replaces the others and closes the list. */
   single?: boolean;
   disabled?: boolean;
+  /** Off where a heading already names the picker: the button shows only what's picked. */
+  showLabel?: boolean;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -70,8 +73,16 @@ export function FacetPicker({
             className,
           )}
         >
-          <span className={cn(summary && "text-muted-foreground")}>{label}</span>
-          {summary && <span className="truncate font-medium text-foreground">{summary}</span>}
+          {showLabel ? (
+            <span className={cn(summary && "text-muted-foreground")}>{label}</span>
+          ) : (
+            <span className="sr-only">{label}</span>
+          )}
+          {summary ? (
+            <span className="truncate font-medium text-foreground">{summary}</span>
+          ) : (
+            !showLabel && <span>None</span>
+          )}
           <ChevronDownIcon data-icon="inline-end" className="opacity-60" />
         </Button>
       </PopoverTrigger>
