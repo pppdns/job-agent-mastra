@@ -94,16 +94,20 @@ export async function rebuildJobTags(db: Db): Promise<number> {
   const stale = or(isNull(jobs.tagsVersion), lt(jobs.tagsVersion, TAGS_VERSION));
   let done = 0;
   for (;;) {
-    const n = await serializeWrites(db, async () => {
-      const rows = await db.select(tagSourceColumns).from(jobs).where(stale).limit(REBUILD_BATCH);
-      if (rows.length === 0) return 0;
-      const remote = await boardRemoteIds(
-        db,
-        rows.map((r) => r.id),
-      );
-      await db.transaction((tx) => writeTags(tx, rows, remote));
-      return rows.length;
-    });
+    // Read inside the write transaction (libsql's default is BEGIN IMMEDIATE): facts the other
+    // process saves meanwhile can't be overwritten by tags derived from the old ones.
+    const n = await serializeWrites(db, () =>
+      db.transaction(async (tx) => {
+        const rows = await tx.select(tagSourceColumns).from(jobs).where(stale).limit(REBUILD_BATCH);
+        if (rows.length === 0) return 0;
+        const remote = await boardRemoteIds(
+          tx,
+          rows.map((r) => r.id),
+        );
+        await writeTags(tx, rows, remote);
+        return rows.length;
+      }),
+    );
     done += n;
     if (n < REBUILD_BATCH) return done;
   }

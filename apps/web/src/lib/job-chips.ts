@@ -315,7 +315,14 @@ function techChips(job: JobChipInput, prefs: Preferences): Chip[] {
     }
   }
   for (const lang of languages) {
-    if (tags && lang.required) continue;
+    if (tags) {
+      const canonical = normalizeTech(lang.name);
+      // A tag already shows it.
+      if (canonical.some((n) => tags.includes(n)) || tags.some((t) => same(t, lang.name))) continue;
+      // A known technology that isn't a tag: the tags (or the user's edit) left it out on purpose.
+      // Names outside the vocabulary can't be tags, so they still show.
+      if (lang.required && canonical.length > 0) continue;
+    }
     const pref = techPref(prefs, lang.name);
     // Nice-to-haves only when they matter to you.
     if (!lang.required && pref !== "preferred" && pref !== "no") continue;

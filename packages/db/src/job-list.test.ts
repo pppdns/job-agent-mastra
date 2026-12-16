@@ -269,6 +269,16 @@ describe("tags", () => {
     // The board marked it remote: no facts yet, still a remote job.
     expect(values((await jobTagsOf(db, a)).tags, "work_mode")).toEqual(["remote"]);
   });
+
+  it("tags a job from a title filled in later", async () => {
+    const url = "https://example.com/jobs/untitled";
+    const { job } = await upsertJob(db, { company: "Acme", canonicalUrl: url });
+    expect(values((await jobTagsOf(db, job.id)).tags, "level")).toEqual(["unspecified"]);
+    await upsertJob(db, { company: "Acme", canonicalUrl: url, title: "Staff Platform Engineer" });
+    const { tags } = await jobTagsOf(db, job.id);
+    expect(values(tags, "level")).toEqual(["staff"]);
+    expect(values(tags, "category")).toEqual(["infra_platform"]);
+  });
 });
 
 describe("screened out, keep anyway, bulk, re-triage", () => {

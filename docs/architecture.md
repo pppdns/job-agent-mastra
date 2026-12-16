@@ -341,6 +341,19 @@ flowchart LR
 - **Sources:** free official feeds are read directly. Boards without one use pay-per-event Apify actors, which include their proxies.
 - **Cost control:** runs are started by our code, with per-run caps and a 30-day budget check. Spend is recorded per source and run.
 - **Hidden jobs:** discovered jobs hidden by the screen, the triage threshold, or their location (eligibility closed or likely closed: decided by code from the listing facts' verified quotes and the home preference) are filtered by `visibleJobs` in `listJobs`; they show under "Screened out" with "Keep anyway". Chat tools and re-score therefore only see jobs worth showing.
+- **Job tags:** what the /jobs filters and chips use (level, category, tech, AI-focused, work mode, country) is derived by code, never by the model directly: from the title (levels, categories, technologies it names) and the verified listing facts. The user's corrections on the job page replace a kind's derived values and survive re-extraction. Details: [packages/db/AGENTS.md](../packages/db/AGENTS.md) (`tags.ts`).
+
+```mermaid
+flowchart LR
+  T[title] --> D[jobTags<br/>code]
+  F[verified listing facts] --> D
+  P[board marked remote] --> D
+  D --> E[effectiveTags]
+  O[user corrections<br/>app_jobs.tag_overrides] --> E
+  E --> JT[(app_job_tags)] --> UI["/jobs filters + counts<br/>chips"]
+```
+
+Tags are rewritten in the same transaction as every write that changes their inputs (new job, title, facts, promotion, a correction); a code-only rebuild at startup re-derives jobs whose `tags_version` is outdated.
 
 ## Closed listings
 
@@ -386,6 +399,7 @@ erDiagram
   app_profile_versions ||--o{ app_approvals : "change proposals (baseVersion)"
   app_runs ||--o{ app_run_events : "model + provider calls"
   app_jobs ||--o{ app_postings : "seen on (boards)"
+  app_jobs ||--o{ app_job_tags : "filter tags"
   app_discovery_runs ||--o{ app_postings : "first seen in"
 ```
 

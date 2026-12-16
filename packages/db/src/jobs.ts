@@ -115,6 +115,8 @@ export async function upsertJobUnlocked(
         .returning();
       if (!job) throw new Error("job update returned no row");
       await reindexJob(tx, job.id);
+      // A title filled in now gives the job its title tags.
+      if (existing.title === null && job.title !== null) await refreshJobTags(tx, job.id);
       return { job, created: false };
     }
 

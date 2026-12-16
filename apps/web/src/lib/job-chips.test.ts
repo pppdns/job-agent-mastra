@@ -203,4 +203,32 @@ describe("jobChips", () => {
     expect(secondary.find((c) => c.key === "ai")?.quote).toBe("build LLM agents");
     expect(secondary.some((c) => c.label === "Backend")).toBe(true);
   });
+
+  it("shows each tech once, and required languages the tags can't hold", () => {
+    const { secondary } = jobChips(
+      {
+        facts: facts({
+          languages: [
+            { name: "TypeScript", required: false, quote: "TypeScript is a plus" },
+            { name: "COBOL", required: true, quote: "COBOL" },
+            { name: "Rust", required: true, quote: "Rust" },
+          ],
+        }),
+        eligibility: "open",
+        eligibilityQuote: null,
+        // The title made TypeScript a tag; the user's tech edit left Rust out.
+        tags: [
+          { kind: "level", value: "senior" },
+          { kind: "tech", value: "TypeScript" },
+        ],
+        tagOverrides: { tech: ["TypeScript"] },
+      },
+      prefs,
+    );
+    const labels = secondary.map((c) => c.label);
+    expect(labels.filter((l) => l.startsWith("TypeScript"))).toEqual(["TypeScript"]);
+    expect(labels).toContain("COBOL");
+    expect(labels).not.toContain("Rust");
+    expect(new Set(secondary.map((c) => c.key)).size).toBe(secondary.length);
+  });
 });
