@@ -290,7 +290,7 @@ Production analysis (copy of 2026-12-16, ~860 visible jobs): a quarter had no le
 - [x] User corrections on the job page ("Edit tags"), kept across re-extraction
 - [x] /jobs filters: facet pickers with counts (any of the values within a kind), AI-focused toggle, posted between N and M days ago; Sources filter removed; Age pill colors by week
 - [x] "Read listing facts" backfills only jobs the list shows
-- [ ] Eval `job-tags` (two strong labelers + adjudication) run and prompt tuned
+- [x] Eval `job-tags` (two strong labelers + adjudication) run and prompt tuned: [verification](verification.md#job-tags-2026-12-16)
 - [ ] Backfill on Fly after merge ("Read listing facts", ~600 visible jobs)
 - Later: `find_saved_jobs` filters by tags
 

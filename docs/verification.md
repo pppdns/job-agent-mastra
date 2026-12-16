@@ -239,3 +239,20 @@ Listing facts v4 add `recruiter` (an agency posting for a client). Measured live
 - The false flags are staffing firms that employ the hire on W2 or contract terms at an unnamed client (Kellton, Extend Your Team, Dresden Partners): borderline, shown as "(recruiter)" with research refused. Misses keep the old display (agency as company).
 - Location eligibility with the v4 prompt (`location-scope.eval.ts`, cached labels): main 76% exact (v3 73%), hide precision 99% (98%), recall 89% (86%); holdout 83% (82%), 98% (98%), 90% (89%); still no open job hidden.
 - Cost: $9.7 in all (labels $8.4, extractor runs $1.3).
+
+## Job tags (2026-12-16)
+
+Listing facts v5 add levels, technologies, up to three categories and `aiFocus`; code derives the /jobs filter tags (`jobTags`). Measured live with `job-tags.eval.ts` on 80 visible jobs of the 16 Dec production copy, against labels from Opus 5.5 and GPT-6.1 (a value counts when both give it; 13 disputed level / AI / work-mode / tech values adjudicated by hand, category disputes left out). "v4" is what production shows before re-extraction (tags from the stored v4 facts).
+
+| Kind | v4 precision · recall | v5 precision · recall |
+| --- | --- | --- |
+| level | 94% · 88% | 96% · 100% |
+| category | 93% · 76% | 94% · 83% |
+| tech | 89% · 30% | 94% · 89% |
+| AI-focused | 93% · 84% | 93% · 98% |
+| work mode | 95% · 95% | 98% · 98% |
+| country | 73% · 85% | 100% · 93% |
+
+- Tech recall was 79% with the first v5 prompt: a pick-one list ("Python, Node.js/TypeScript, Go or Java") gave no tags. The final prompt counts each item, and a preferred technology, as required. Labelers also listed "nice to have" technologies; those misses are the labelers' mistakes.
+- Category recall misses are mostly second categories (backend next to applied AI); the two labelers disagreed on 35 category values, so category is the softest kind.
+- Location eligibility with the v5 prompt (`location-scope.eval.ts`, cached labels, main sample): 75% exact (v4 76%), hide precision 98% (99%), recall 87% (89%); still no open job hidden.
