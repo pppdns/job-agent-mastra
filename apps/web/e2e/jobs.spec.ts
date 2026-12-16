@@ -150,6 +150,11 @@ test("filter by a tag from the title, correct a job's tags and filter by the cor
   await page.goto("/jobs?tech=Rust");
   await expect(row).toBeVisible();
   await expect(table.getByRole("row")).toHaveCount(2); // header + the job
+
+  // Dismiss it, so later specs (re-score's batch of 25) see no extra active job.
+  await row.getByRole("button", { name: /^Status of / }).click();
+  await page.getByRole("menuitemradio", { name: "Dismissed" }).click();
+  await expect(row).toHaveCount(0);
 });
 
 test("add your own labels, mark them important or as actions and edit them from the list", async ({

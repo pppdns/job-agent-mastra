@@ -63,7 +63,10 @@ export function JobTagsEditor({
       }
     });
   const options = (kind: TagKind) =>
-    tagChoices(kind).map((value) => ({ value, label: tagLabel(kind, value) }));
+    tagChoices(kind)
+      // No level picked is "unspecified".
+      .filter((value) => !(kind === "level" && value === "unspecified"))
+      .map((value) => ({ value, label: tagLabel(kind, value) }));
   const ai = valuesOf("ai").includes(AI_TAG);
 
   return (
