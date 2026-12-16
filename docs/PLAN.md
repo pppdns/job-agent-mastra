@@ -282,6 +282,18 @@ Production analysis: LinkedIn partial on every run since 2026-11-18 (stuck on it
 - [x] A timed-out search that kept items is a note, not an emailed failure; every search's Apify run id kept
 - [ ] Verified live on Fly: Jobgether through the stored copy in a scheduled run
 
+### Job tags and /jobs filters (2026-12-16)
+
+Production analysis (copy of 2026-12-16, ~860 visible jobs): a quarter had no level, role focus lacked forward deployed / architect / generalist, languages were unnormalized, country wasn't stored.
+
+- [x] Tags per job (`app_job_tags`: level, category, tech, AI-focused, work mode, country) derived by code from the title and facts; listing facts v5 (levels, technologies, up to three categories, `aiFocus`); code-only rebuild of every job's tags at startup
+- [x] User corrections on the job page ("Edit tags"), kept across re-extraction
+- [x] /jobs filters: facet pickers with counts (any of the values within a kind), AI-focused toggle, posted between N and M days ago; Sources filter removed; Age pill colors by week
+- [x] "Read listing facts" backfills only jobs the list shows
+- [ ] Eval `job-tags` (two strong labelers + adjudication) run and prompt tuned
+- [ ] Backfill on Fly after merge ("Read listing facts", ~600 visible jobs)
+- Later: `find_saved_jobs` filters by tags
+
 ## Simplifications chosen (tell me if any is unacceptable)
 
 1. **Reconnect across agent-server restarts** would need Redis (shared event cache). Plan: in-process cache — browser refresh/reconnect works; after a server restart the run is marked interrupted with partial results kept, and you re-ask. Redis can be added later without redesign.

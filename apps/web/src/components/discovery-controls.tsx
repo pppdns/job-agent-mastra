@@ -62,7 +62,7 @@ export function DiscoveryControls({
   running: boolean;
   maxBackfillUsd: number | null;
   awaitingTriage: number;
-  /** Jobs whose listing facts are missing or outdated (the facts backfill reads them). */
+  /** Jobs the list shows whose listing facts are missing or outdated (the facts backfill reads them). */
   awaitingFacts: number;
 }) {
   // The smallest batch by default: a known, low cost per click.
@@ -119,7 +119,7 @@ export function DiscoveryControls({
         </Hint>
         {awaitingFacts > 0 && (
           <Hint
-            text={`Fetches and triages nothing. For jobs whose facts are missing or outdated, a fast model (cheap, about ${usd(FACTS_USD_PER_JOB)} a job) quotes work mode, places, pay, level, languages and focus from the listing; code then checks every quote and decides whether the job is open from where you live, hiding closed ones. Fills the job chips.`}
+            text={`Fetches and triages nothing. For jobs the list shows whose facts are missing or outdated, a fast model (cheap, about ${usd(FACTS_USD_PER_JOB)} a job) quotes work mode, places, pay, levels, technologies, categories and AI focus from the listing; code then checks every quote and decides whether the job is open from where you live, hiding closed ones. Fills the job chips and the list's filter tags.`}
           >
             <Button type="submit" name="run" value="extract" variant="outline" disabled={busy}>
               Read listing facts · {awaitingFacts.toLocaleString("en-US")} jobs · about $

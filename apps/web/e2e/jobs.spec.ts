@@ -112,6 +112,46 @@ test("mark a job as top on its page, see the badge and filter by it", async ({ p
   await expect(row).toHaveCount(0);
 });
 
+test("filter by a tag from the title, correct a job's tags and filter by the correction", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/c\/[0-9a-f-]{36}$/);
+  const input = page.getByRole("textbox", { name: "Message" }).filter({ visible: true });
+  await input.fill("Listing: Principal Engineer at Tessaly Works, Lisbon office.");
+  await input.press("Enter");
+  await expect(visible(page, '[data-role="assistant"]').last()).toContainText(
+    "Mock reply: save_job_draft v1",
+  );
+
+  // The title's level is a tag right away; the Level filter keeps jobs with it.
+  const table = page.getByRole("table", { name: "Jobs" });
+  const row = table.getByRole("row").filter({ hasText: "Tessaly Works" });
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: /^Level/ }).click();
+  await page.getByRole("option", { name: /^Principal/ }).click();
+  await expect(page).toHaveURL(/level=principal/);
+  await page.keyboard.press("Escape");
+  await expect(row).toBeVisible();
+
+  // On the job page, a tech the listing doesn't name is added by hand and marked edited.
+  await row.getByRole("link").click();
+  await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}$/);
+  await page.getByRole("button", { name: "Edit tags" }).click();
+  await page.getByRole("button", { name: /^Tech/ }).click();
+  await page.getByPlaceholder("Search tech…").fill("Rust");
+  await page.getByRole("option", { name: /^Rust/ }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("edited", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "At a glance (job)" })).toContainText("Rust");
+
+  // The correction is what the list filters on.
+  await page.goto("/jobs?tech=Rust");
+  await expect(row).toBeVisible();
+  await expect(table.getByRole("row")).toHaveCount(2); // header + the job
+});
+
 test("add your own labels, mark them important or as actions and edit them from the list", async ({
   page,
 }) => {

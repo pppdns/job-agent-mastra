@@ -15,7 +15,7 @@ flowchart LR
   listings[closed listing check]
 
   copilot -.-> E1[copilot.eval<br/>scenarios.eval<br/>live scorers]
-  extractor -.-> E2[location-scope.eval<br/>recruiter.eval]
+  extractor -.-> E2[location-scope.eval<br/>recruiter.eval<br/>job-tags.eval]
   triager -.-> E3[triage.eval]
   rescorer -.-> E4[rescore.eval<br/>rescore-models.eval]
   listings -.-> E5[pnpm listings:live]
@@ -40,8 +40,9 @@ Gates: every code scorer and `case-rubric` must pass per case; `copilot-quality`
 | --- | --- | --- | --- |
 | `location-scope.eval.ts` | Can the person work the job from home? Five eligibility classes (open … closed); compares regex rules, the production extractor + `decideEligibility`, and the fast model deciding directly | stratified sample of a production copy, labels from two strong models, disagreements adjudicated by hand | opt-in, costs money: `EVAL_LOCATION=1` |
 | `recruiter.eval.ts` | Does the extractor tell agency posts (recruiter for a client) from employer posts, and name the client? Precision / recall | same method | opt-in, costs money: `EVAL_RECRUITER=1` |
+| `job-tags.eval.ts` | Are the /jobs filter tags (level, category, tech, AI-focused, work mode, country) right? Per-kind precision / recall of tags derived from the stored v4 facts vs the current extractor + `jobTags` | visible jobs of a production copy; a value is truth when both labelers give it, values only one gives are adjudicated by hand | opt-in, costs money: `EVAL_JOB_TAGS=1` |
 
-Both have a holdout sample (`EVAL_HOLDOUT=1`) to check prompts tuned on the first sample. Real data, results stay in `data/` (gitignored).
+All three have a holdout sample (`EVAL_HOLDOUT=1`) to check prompts tuned on the first sample. Real data, results stay in `data/` (gitignored).
 
 ### Discovery: triager (fast model)
 
@@ -95,6 +96,6 @@ App code rejects bad model output in production, so evals don't have to catch it
 ## Running
 
 - `scripts/wait-for-idle.sh && pnpm eval` runs the default set (copilot suites, scenarios, triage, rescore) with real models on fixtures, in `data/eval.db`. Report: `data/eval-report.md`. `EVAL_ONLY` / `EVAL_REPEAT` narrow or repeat cases.
-- Opt-in evals (`location-scope`, `recruiter`, `rescore-models`) are skipped unless their env var is set; each has `EVAL_BUDGET_USD`.
+- Opt-in evals (`location-scope`, `recruiter`, `job-tags`, `rescore-models`) are skipped unless their env var is set; each has `EVAL_BUDGET_USD`.
 - Browse experiments and scores: stop `pnpm dev`, then `pnpm eval:studio`.
 - Judge scores are evidence, not truth: read the reasons before changing prompts.

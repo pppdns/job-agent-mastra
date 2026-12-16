@@ -102,7 +102,8 @@ async function Discovery() {
       sourceSpendSince(db, PAID_DISCOVERY_SOURCES, monthAgo),
       screenedOutSince(db, new Date(now - 7 * DAY_MS)),
       countAwaitingTriage(db),
-      countAwaitingExtraction(db, FACTS_VERSION),
+      // The facts backfill reads only jobs the list shows.
+      countAwaitingExtraction(db, FACTS_VERSION, { visibleAt: settings.triageThreshold }),
       countListingScopes(db, settings),
       listingCheckStatus(),
     ]);
