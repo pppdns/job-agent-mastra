@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { regionList } from "../text";
 import { CooldownError, type FetchContext, SourceError } from "../types";
 import { createFeedSource } from "./feed";
-import { createNoDeskSource, parseNoDeskItem } from "./nodesk";
+import { createNoDeskSource, jobPostingDescription, parseNoDeskItem } from "./nodesk";
 import { createRemoteOkSource, parseRemoteOkJob, remoteOkSalary } from "./remoteok";
 import { parseRemotiveJob } from "./remotive";
 import { decodeXml, parseRss, rssDate } from "./rss";
@@ -207,6 +207,31 @@ describe("NoDesk", () => {
     expect(posting?.description).toContain("You’ll run the platform");
     const outcome = await createNoDeskSource(async () => text("nodesk.rss"), 0).fetch(context());
     expect(outcome.postings).toHaveLength(2);
+  });
+
+  it("reads the full description from each job's page, keeping the opening when that fails", async () => {
+    const full =
+      "<p>You’ll run the platform.</p><h2>Requirements</h2><ul><li>5+ years of SRE.</li></ul>";
+    const page = `<html><script type="application/ld+json">${JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "JobPosting",
+      title: "Site Reliability Engineer",
+      description: full,
+    })}</script></html>`;
+    expect(jobPostingDescription(page)).toBe(full);
+    expect(jobPostingDescription("<html>no data</html>")).toBeNull();
+    const asked: string[] = [];
+    const http = async (url: URL) => {
+      asked.push(url.pathname);
+      if (url.pathname.endsWith(".xml")) return text("nodesk.rss");
+      if (url.pathname.includes("site-reliability")) return page;
+      throw new SourceError("nodesk.co answered 500");
+    };
+    const outcome = await createNoDeskSource(http, 0).fetch(context());
+    const [first, second] = outcome.postings;
+    expect(first?.description).toContain("5+ years of SRE.");
+    expect(second?.description).toBe(parseNoDeskItem(parseRss(text("nodesk.rss"))[1])?.description);
+    expect(asked).toHaveLength(3);
   });
 });
 

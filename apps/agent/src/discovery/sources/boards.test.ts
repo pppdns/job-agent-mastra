@@ -89,6 +89,9 @@ describe("inputs", () => {
       includeRemote: true,
       results_wanted: 25,
     });
+    // The actor has no "30d": a backfill over a week asks for any date.
+    const backfill = context({ backfill: true, since: new Date(Date.now() - 20 * 86_400_000) });
+    expect(diceBoard.searches(backfill)[0]?.input).toMatchObject({ posted_date: "all" });
     expect(builtInBoard.searches(context())[0]?.input).toMatchObject({
       searchQueries: DEFAULT_SEARCH_SETTINGS.queries,
       maxResultsPerQuery: 25,
@@ -100,6 +103,7 @@ describe("inputs", () => {
         "https://wellfound.com/role/r/engineering-manager",
       ],
       pageLimit: 1,
+      liteMode: false,
       onlyRemoteJobs: true,
     });
     expect(hiringCafeBoard.searches(context())[0]?.input).toMatchObject({
@@ -379,6 +383,18 @@ describe("Dice", () => {
       description: "Build AI systems.",
     });
   });
+
+  it("drops direct-apply jobs: Dice has only their search summary", () => {
+    expect(
+      parseDiceItem({
+        jobId: "07d6e929",
+        title: "Applied AI Lead Engineer",
+        companyName: "Northwind Bank",
+        detailsPageUrl: "https://www.dice.com/direct-apply/07d6e929-133d-4da9",
+        description_html: "<p>A 75-word summary.</p>",
+      }),
+    ).toBeNull();
+  });
 });
 
 describe("Built In", () => {
@@ -480,6 +496,8 @@ describe("HiringCafe", () => {
       "3+ years in solutions engineering.",
     );
     expect(parseHiringCafeItem({ ...item, requisition_id: "../x" })).toBeNull();
+    // HiringCafe's own pinned posts have no description.
+    expect(parseHiringCafeItem({ ...item, source: "hiring_cafe_pin" })).toBeNull();
   });
 });
 

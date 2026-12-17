@@ -343,7 +343,9 @@ export function parseDiceItem(raw: unknown): PostingInput | null {
   const item = obj(raw);
   const id = str(item.jobId, 100) ?? str(item.id, 100);
   const url = httpUrl(item.detailsPageUrl) ?? httpUrl(item.url);
-  if (!id || !url) return null;
+  // A "direct-apply" job has no Dice page: the actor sends only the search summary, and the link
+  // goes to an ad network's job search (checked Dec 2026), so nothing can show the posting.
+  if (!id || !url || url.includes("dice.com/direct-apply/")) return null;
   const setting = str(item.workSetting, 40) ?? strings(item.workplaceTypes).join(", ");
   const remote = item.isRemote === true ? true : workplace(setting);
   const location = str(item.location) ?? str(obj(item.jobLocation).displayName);
@@ -382,7 +384,8 @@ export const diceBoard: ActorBoard = {
       label: `"${keyword}"`,
       input: {
         keyword,
-        posted_date: { 1: "24h", 3: "3d", 7: "7d", 30: "30d" }[
+        // The actor dropped "30d" (Dec 2026): a backfill asks for any date, capped by the limit.
+        posted_date: { 1: "24h", 3: "3d", 7: "7d", 30: "all" }[
           windowFor(since, backfill ? [1, 3, 7, 30] : [1, 3, 7])
         ],
         includeRemote: true,
@@ -495,6 +498,8 @@ export const wellfoundBoard: ActorBoard = {
   id: "wellfound",
   actorId: "clearpath/wellfound-api-ppe",
   prices: pricesOf(0.0028, 0.00005),
+  // Full details read each job's page (~30 per role page): more than the default 5 min allows.
+  timeoutSecs: 600,
   // No result limit: one page (~30 jobs) per role page, and the spend cap stops it.
   searches: ({ settings }) => [
     {
@@ -502,6 +507,9 @@ export const wellfoundBoard: ActorBoard = {
       input: {
         urls: settings.sources.wellfound.roles.map((r) => `https://wellfound.com/role/r/${r}`),
         pageLimit: 1,
+        // Since Dec 2026 the actor sends list summaries without descriptions unless this is off;
+        // the price per job is the same.
+        liteMode: false,
         onlyRemoteJobs: true,
       },
     },
@@ -528,6 +536,8 @@ export function parseHiringCafeItem(raw: unknown): PostingInput | null {
   const id = str(item.id, 200);
   const requisition = str(item.requisition_id, 100);
   if (!id || !requisition || !/^[\w-]+$/.test(requisition)) return null;
+  // HiringCafe's own pinned posts carry no description (a single space).
+  if (item.source === "hiring_cafe_pin") return null;
   const remote = workplace(str(data.workplace_type, 40));
   const min = num(data.yearly_min_compensation);
   const max = num(data.yearly_max_compensation);
