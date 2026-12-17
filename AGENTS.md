@@ -105,5 +105,6 @@ Claude Code reads this `AGENTS.md` directly. Do not add a `CLAUDE.md` or `CLAUDE
 - [docs/PLAN.md](docs/PLAN.md) — agreed decisions and milestone plan
 - [docs/evals.md](docs/evals.md) — map of every eval, grouped by part of the system
 - [docs/verification.md](docs/verification.md) — live vs offline verification results
+- [docs/listing-data-quality.md](docs/listing-data-quality.md) — review of stored listing text quality per source, with fix ideas
 - [docs/lessons.md](docs/lessons.md) — lessons learned and Mastra-specific decisions
 - [docs/deploy.md](docs/deploy.md) — Fly.io deployment, secrets, login, operating it
