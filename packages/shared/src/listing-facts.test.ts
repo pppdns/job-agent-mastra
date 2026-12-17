@@ -5,6 +5,7 @@ import {
   decideEligibility,
   type ListingFactsInput,
   listingFactsSchema,
+  MAX_TECHNOLOGIES,
   recruiterPost,
   verifyFacts,
 } from "./listing-facts";
@@ -75,6 +76,28 @@ describe("verifyFacts", () => {
     );
     expect(facts.languages.map((l) => l.name)).toEqual(["TypeScript"]);
     expect(facts.remoteScope).toBe("unspecified");
+  });
+
+  it("accepts a long technology list and keeps the first ones", () => {
+    const names = [
+      "Python",
+      "Go",
+      "Java",
+      "Rust",
+      "Swift",
+      "Kotlin",
+      "Scala",
+      "Ruby",
+      "PHP",
+      "Elixir",
+    ];
+    const raw = {
+      ...NONE,
+      languages: names.map((name) => ({ name, required: true, quote: name })),
+    };
+    expect(listingFactsSchema.safeParse(raw).success).toBe(true);
+    const facts = verifyFacts(raw, `We hire in ${names.join(", ")}.`, null);
+    expect(facts.languages.map((l) => l.name)).toEqual(names.slice(0, MAX_TECHNOLOGIES));
   });
 
   it("keeps a salary only when the listing states its figures", () => {

@@ -291,7 +291,7 @@ Production analysis (copy of 2026-12-16, ~860 visible jobs): a quarter had no le
 - [x] /jobs filters: facet pickers with counts (any of the values within a kind), AI-focused toggle, posted between N and M days ago; Sources filter removed; Age pill colors by week
 - [x] "Read listing facts" backfills only jobs the list shows
 - [x] Eval `job-tags` (two strong labelers + adjudication) run and prompt tuned: [verification](verification.md#job-tags-2026-12-16)
-- [ ] Backfill on Fly after merge ("Read listing facts", ~600 visible jobs)
+- [x] Backfill on Fly after merge: 496 of 497 visible jobs re-read for $0.63 (2026-12-17); a tech list over 8 failed validation, so the schema now accepts longer lists and keeps the first 8
 - Later: `find_saved_jobs` filters by tags
 
 ## Simplifications chosen (tell me if any is unacceptable)

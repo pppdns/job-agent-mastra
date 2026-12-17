@@ -26,6 +26,8 @@ export const EXTRACT_MARKER = "Extract the listing facts.";
 
 /** Enough of a listing to find its facts (restrictions are often near the end). */
 export const MAX_EXTRACT_LISTING_CHARS = 12_000;
+/** Technologies kept per listing. */
+export const MAX_TECHNOLOGIES = 8;
 
 const quote = z.string().describe("Copied verbatim from the listing");
 
@@ -115,7 +117,9 @@ export const listingFactsSchema = z.object({
         quote,
       }),
     )
-    .max(8)
+    // The prompt asks for 8, but a model that lists more shouldn't fail the read: verifyFacts
+    // keeps the first MAX_TECHNOLOGIES (main ones come first).
+    .max(40)
     .describe("Main programming languages, frameworks and platforms the role works with"),
   roleFocus: z
     .array(z.object({ focus: z.enum(ROLE_FOCUS), quote }))
@@ -178,7 +182,7 @@ export const EXTRACT_INSTRUCTIONS = `Extract, from one job listing, the facts a 
 - officeDays: office days a week for hybrid work.
 - salary: only figures the listing states (min and max as numbers, e.g. "€70–90k" is 70000 and 90000), with currency and period. One figure is both min and max.
 - levels: every seniority level the listing states in words for this role (founding, head for head of / director / manager of managers, lead for team or tech lead; "Mid-Senior" is senior; "Senior or Staff" is both). Empty when it only gives years of experience.
-- languages: the main technologies the role works with: programming languages, frameworks, databases, cloud and infrastructure platforms, ML libraries. One name per item ("TypeScript", not "JavaScript/TypeScript"). required: true for what the role uses day to day or requires, each item of a list the hire may pick from ("Python, Go or Java") and what the listing prefers ("preferably Python"); false for what the listing explicitly calls a plus or nice to have. Never spoken languages, soft skills, methods or generic concepts (APIs, microservices, CI/CD, LLMs). Main ones first; at most 8.
+- languages: the main technologies the role works with: programming languages, frameworks, databases, cloud and infrastructure platforms, ML libraries. One name per item ("TypeScript", not "JavaScript/TypeScript"). required: true for what the role uses day to day or requires, each item of a list the hire may pick from ("Python, Go or Java") and what the listing prefers ("preferably Python"); false for what the listing explicitly calls a plus or nice to have. Never spoken languages, soft skills, methods or generic concepts (APIs, microservices, CI/CD, LLMs). Main ones first; at most ${MAX_TECHNOLOGIES}.
 - roleFocus: what the role is mainly about, from the fixed list: one, or up to three when the title and the core responsibilities name them. Never a supporting skill, a side duty, the product's domain (a security product doesn't make a security role), or a nice-to-have.
   - applied_ai: building products with AI, LLMs, agents, RAG or ML models; ml_research: training models, research.
   - forward_deployed: works embedded with customers, building and deploying the product on their side ("forward deployed", "deployment engineer").
@@ -270,7 +274,7 @@ export function verifyFacts(
     levels:
       titleLevels.length > 0 ? titleLevels.map((level) => ({ level, quote: title ?? "" })) : listed,
     levelFrom: titleLevels.length > 0 ? "title" : listed.length > 0 ? "listing" : null,
-    languages: keep(raw.languages),
+    languages: keep(raw.languages).slice(0, MAX_TECHNOLOGIES),
     roleFocus: keep(raw.roleFocus),
     aiFocus: one(raw.aiFocus),
     travel: one(raw.travel),
