@@ -54,3 +54,24 @@ describe("proxy with APP_PASSWORD", () => {
     expect(proxy(request("/", token)).headers.get("location")).toMatch(/\/c\/[\w-]{36}$/);
   });
 });
+
+describe("proxy and the CV export route", () => {
+  it("lets /api/export/ through without a session; the route checks its bearer token", () => {
+    vi.stubEnv("APP_PASSWORD", "correct horse battery");
+    vi.stubEnv("AGENT_SHARED_SECRET", secret);
+    const job = "/api/export/jobs/0b6f3c1e-8a4d-4f1b-9c2e-3d5a7b9c1e2f";
+    expect(proxy(request(job)).headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("still protects every other /api route and page", () => {
+    vi.stubEnv("APP_PASSWORD", "correct horse battery");
+    vi.stubEnv("AGENT_SHARED_SECRET", secret);
+    for (const path of ["/api/chat", "/api/run-status", "/api/exports", "/api/export"]) {
+      expect(proxy(request(path)).status).toBe(401);
+    }
+    // Dot segments are resolved before the check, so they can't reach another route.
+    expect(proxy(request("/api/export/../run-status")).status).toBe(401);
+    expect(proxy(request("/api/export/%2e%2e/run-status")).status).toBe(401);
+    expect(proxy(request("/jobs")).status).toBe(307);
+  });
+});

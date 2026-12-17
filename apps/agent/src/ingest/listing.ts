@@ -1,11 +1,12 @@
 // Pure parsing of provider markdown into listing fields, plus completeness rules.
 // Never treat a sign-in page, search page or snippet as a listing (see docs/spikes/extraction.md).
 
-import { RELATIVE_AGE } from "@copilot/shared";
+import { MIN_PAGE_WORDS, RELATIVE_AGE, wordCount } from "@copilot/shared";
+
+export { MIN_PAGE_WORDS, wordCount };
 
 export const MAX_DESCRIPTION_CHARS = 20_000;
 export const MIN_LINKEDIN_DESCRIPTION_WORDS = 80;
-export const MIN_PAGE_WORDS = 150;
 
 export type ListingFields = {
   title?: string;
@@ -47,8 +48,6 @@ export function cleanMarkdown(markdown: string): string {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
-
-export const wordCount = (text: string) => (text.match(/[\p{L}\p{N}]+/gu) ?? []).length;
 
 const bound = (text: string) => text.slice(0, MAX_DESCRIPTION_CHARS);
 

@@ -22,6 +22,7 @@ import {
   ClipboardPasteIcon,
   ExternalLinkIcon,
   FileTextIcon,
+  FileUserIcon,
   GlobeIcon,
   type LucideIcon,
   MapPinIcon,
@@ -56,6 +57,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { APPROXIMATE_HINT, formatDay, isApproximate, postedVerb, progressAge } from "@/lib/job-age";
 import { jobChips } from "@/lib/job-chips";
 import { listingLinks } from "@/lib/listing-links";
+import { tailorCvUrl } from "@/lib/tailor-cv";
 import { appDb } from "@/server/db";
 
 const SOURCE_LABELS = {
@@ -111,6 +113,7 @@ async function JobDetail({ params }: Pick<PageProps<"/jobs/[jobId]">, "params">)
   const { job, sources, draft, history, profileVersion, profileStale, claims, posted } = detail;
   // A recruiter post: the board's company is the agency, not the employer.
   const post = recruiterPost(job.company, job.facts);
+  const tailorCv = tailorCvUrl(process.env.CV_GENERATOR_URL, job.id);
   const links = listingLinks(
     job.canonicalUrl,
     sources,
@@ -128,6 +131,14 @@ async function JobDetail({ params }: Pick<PageProps<"/jobs/[jobId]">, "params">)
           <JobTitle jobId={job.id} title={job.title} />
           <span className="ml-auto flex shrink-0 items-center gap-2 pt-1">
             {job.archivedAt && <Badge variant="secondary">Archived</Badge>}
+            {tailorCv && (
+              <Button asChild variant="outline" size="sm">
+                <a href={tailorCv} target="_blank" rel="noopener noreferrer">
+                  <FileUserIcon />
+                  Tailor CV
+                </a>
+              </Button>
+            )}
             <TopToggle jobId={job.id} top={job.topAt !== null} />
             <JobStatusMenu
               jobId={job.id}
