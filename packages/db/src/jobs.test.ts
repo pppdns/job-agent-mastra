@@ -10,9 +10,9 @@ import {
   addSource,
   backfillAtsKeys,
   backfillPostedDates,
+  bestListingSource,
   dedupeKey,
   findJobByUrl,
-  latestListingSource,
   MAX_SNAPSHOT_CHARS,
   searchJobIds,
   setInterviewRounds,
@@ -151,8 +151,8 @@ describe("addSource", () => {
   });
 });
 
-describe("latestListingSource", () => {
-  it("returns the newest listing, not a research page", async () => {
+describe("bestListingSource", () => {
+  it("returns a listing, not a research page", async () => {
     const url = "https://jobs.example/northwind/1";
     const { job } = await upsertJob(db, { ...northwind, canonicalUrl: url });
     const at = (ms: number) => new Date(ms);
@@ -179,8 +179,43 @@ describe("latestListingSource", () => {
       content: "research page",
       retrievedAt: at(3),
     });
-    expect((await latestListingSource(db, job.id))?.content).toBe("listing");
-    expect(await latestListingSource(db, "missing")).toBeUndefined();
+    // None is a whole posting here, so the read with the most words wins.
+    expect((await bestListingSource(db, job.id))?.content).toBe("listing");
+    expect(await bestListingSource(db, "missing")).toBeUndefined();
+  });
+
+  it("never lets a later partial copy replace a full listing", async () => {
+    const { job } = await upsertJob(db, northwind);
+    const full = Array.from(
+      { length: 40 },
+      (_, i) => `- You will build and run service ${i} with the team, with 5+ years of experience.`,
+    ).join("\n");
+    const stub =
+      "# Platform Engineer\n\nCompany: Northwind Robotics\nSource: NoDesk\n\nAbout us: we build robots.";
+    await addSource(db, {
+      jobId: job.id,
+      kind: "board",
+      provider: "linkedin",
+      content: full,
+      retrievedAt: new Date(1),
+    });
+    await addSource(db, {
+      jobId: job.id,
+      kind: "board",
+      provider: "nodesk",
+      content: stub,
+      retrievedAt: new Date(2),
+    });
+    expect((await bestListingSource(db, job.id))?.provider).toBe("linkedin");
+    // A newer full copy is preferred over the older one.
+    const { source } = await addSource(db, {
+      jobId: job.id,
+      kind: "board",
+      provider: "himalayas",
+      content: `${full}\n- One more line.`,
+      retrievedAt: new Date(3),
+    });
+    expect((await bestListingSource(db, job.id))?.id).toBe(source.id);
   });
 });
 

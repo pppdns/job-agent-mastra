@@ -1,10 +1,10 @@
 import {
+  bestListingSource,
   countAwaitingTriage,
   currentProfile,
   type Db,
   getSearchSettings,
   jobsAwaitingTriage,
-  latestListingSource,
   saveTriage,
 } from "@copilot/db";
 import {
@@ -111,7 +111,7 @@ export async function triageJobs(deps: TriageDeps): Promise<TriageOutcome> {
     for (let job = queue.shift(); job; job = queue.shift()) {
       if (deps.signal?.aborted || !budget.reserveTriage()) return;
       try {
-        const source = await latestListingSource(db, job.id);
+        const source = await bestListingSource(db, job.id);
         if (!source) throw new Error("no stored posting");
         const prompt = triagePrompt(profile, settings, job, source.content);
         const triage = settleScore(await call(prompt, deps));

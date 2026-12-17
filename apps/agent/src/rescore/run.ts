@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import {
   AssessmentError,
+  bestListingSource,
   currentProfile,
   type Db,
   getJobDetail,
-  latestListingSource,
   listJobs,
   saveDraft,
 } from "@copilot/db";
@@ -156,7 +156,7 @@ export async function assessJob(jobId: string, profile: Profile, deps: AssessDep
   if (!detail) throw new AssessmentError(`unknown job id ${jobId}`);
   const { job } = detail;
   const identity = { jobId, title: job.title, company: job.company };
-  const source = await latestListingSource(deps.db, jobId);
+  const source = await bestListingSource(deps.db, jobId);
   if (!source) throw new AssessmentError("no stored listing; share the listing again");
   const listing = parseStoredListing(source.kind, source.content);
 

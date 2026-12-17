@@ -1,10 +1,10 @@
 import {
+  bestListingSource,
   countAwaitingExtraction,
   currentPreferences,
   type Db,
   getSearchSettings,
   jobsAwaitingExtraction,
-  latestListingSource,
   saveFacts,
 } from "@copilot/db";
 import {
@@ -54,7 +54,7 @@ export async function extractJobFacts(
   job: { id: string; title: string | null; company: string | null },
   preferences: Preferences,
 ): Promise<boolean> {
-  const source = await latestListingSource(deps.db, job.id);
+  const source = await bestListingSource(deps.db, job.id);
   if (!source) return false;
   const call = deps.extract ?? extractWithModel;
   const raw = await call(extractPrompt(job, source.content), deps);

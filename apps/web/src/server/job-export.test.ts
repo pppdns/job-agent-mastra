@@ -9,7 +9,10 @@ const { bearerMatches, jobExportResponse } = await import("./job-export");
 
 const TOKEN = "t".repeat(64);
 const env = { CV_EXPORT_TOKEN: TOKEN, APP_BASE_URL: "https://copilot.example/" };
-const longPosting = `# Senior Platform Engineer\n\n${"Build the platform. ".repeat(60)}`;
+const longPosting = `# Senior Platform Engineer\n\n${Array.from(
+  { length: 30 },
+  (_, i) => `- You will build and run service ${i}, with 5+ years of experience.`,
+).join("\n")}`;
 
 let db: Db;
 beforeEach(async () => {
@@ -76,14 +79,23 @@ describe("GET /api/export/jobs/<id>", () => {
       source: { url: null, kind: "pasted", retrievedAt: "2026-12-01T10:00:00.000Z" },
       posting: longPosting,
       complete: true,
+      quality: { words: 360, issues: [] },
     });
   });
 
-  it("flags short pasted text incomplete; URL reads are complete", async () => {
+  it("flags short text incomplete and says why", async () => {
     const pasted = await savedJob("Senior Platform Engineer at Northwind. Apply now.");
-    expect((await (await get(pasted.id)).json()).complete).toBe(false);
-    const read = await savedJob("A short page read from the employer.", "tavily", "SRE");
-    expect((await (await get(read.id)).json()).complete).toBe(true);
+    const body = await (await get(pasted.id)).json();
+    expect(body.complete).toBe(false);
+    expect(body.quality).toEqual({ words: 7, issues: ["stub"] });
+  });
+
+  it("sends a page read without its chrome", async () => {
+    const page = `[Skip to main content](https://x.example)\n\nWe use cookies to improve this site.\n\nAccept Cookies\n\n${longPosting}\n\n## Apply for this job\n\nFirst Name\n\nPowered by`;
+    const job = await savedJob(page, "tavily", "SRE");
+    const body = await (await get(job.id)).json();
+    expect(body.posting).toBe(longPosting);
+    expect(body.complete).toBe(true);
   });
 
   it("names the employer, not the agency, for a recruiter post", async () => {

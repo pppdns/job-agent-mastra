@@ -32,6 +32,8 @@ export * from "./job-status";
 export * from "./job-tags";
 export * from "./listing-completeness";
 export * from "./listing-facts";
+export * from "./listing-page";
+export * from "./listing-quality";
 export * from "./location-block";
 export * from "./posted-date";
 export * from "./posting";

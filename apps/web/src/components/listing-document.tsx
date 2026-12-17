@@ -1,5 +1,6 @@
 import type { Source } from "@copilot/db";
-import { ExternalLinkIcon, FileTextIcon } from "lucide-react";
+import { type ListingIssue, readListing } from "@copilot/shared";
+import { ExternalLinkIcon, FileTextIcon, TriangleAlertIcon } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { withoutImages } from "@/lib/listing-markdown";
 
@@ -14,17 +15,37 @@ const host = (url: string) => {
   }
 };
 
+const ISSUE_TEXT: Record<ListingIssue, string> = {
+  stub: "only part of the posting (a short summary or just the company intro)",
+  "empty-sections": "role sections are empty (hidden behind a sign-up or a collapsed section)",
+  truncated: "cut off before the end",
+  encoding: "some characters are garbled",
+  "page-chrome": "includes site navigation or sign-in text",
+};
+
 /**
  * The listing exactly as it was read, framed like an embedded document so it reads as one
  * verbatim block, apart from everything the app inferred from it.
  */
 export function ListingDocument({ source, label }: { source: Source; label: string }) {
+  // Partial or messy reads are said, not hidden: assessments and the CV export rest on this text.
+  const { quality } = readListing(source);
   return (
     <section aria-label="Original job description" className="flex flex-col gap-2">
       <h2 className="font-semibold">Original job description</h2>
       <p className="text-sm text-muted-foreground">
         The listing as it was read, unedited. Everything above is derived from it.
       </p>
+      {quality.issues.length > 0 && (
+        <p className="flex items-start gap-1.5 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm">
+          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-warning" />
+          <span>
+            This read may not be the whole posting:{" "}
+            {quality.issues.map((issue) => ISSUE_TEXT[issue]).join("; ")}. Open the original listing
+            to check.
+          </span>
+        </p>
+      )}
       <figure className="overflow-hidden rounded-xl border bg-muted/60 ring-1 ring-foreground/5">
         <figcaption className="flex min-w-0 items-center gap-2 border-b bg-muted px-3 py-2 text-xs text-muted-foreground">
           <FileTextIcon className="size-4 shrink-0" />

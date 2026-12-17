@@ -1,10 +1,10 @@
 import {
+  bestListingSource,
   currentPreferences,
   getJobDetail,
   type Job,
   jobPostings,
   jobTagsOf,
-  latestListingSource,
 } from "@copilot/db";
 import {
   assessmentSummary,
@@ -107,7 +107,7 @@ async function JobDetail({ params }: Pick<PageProps<"/jobs/[jobId]">, "params">)
   const [postings, preferences, listing, tagged] = await Promise.all([
     jobPostings(db, jobId),
     currentPreferences(db),
-    latestListingSource(db, jobId),
+    bestListingSource(db, jobId),
     jobTagsOf(db, jobId),
   ]);
   const { job, sources, draft, history, profileVersion, profileStale, claims, posted } = detail;

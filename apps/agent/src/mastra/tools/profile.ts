@@ -1,9 +1,9 @@
 import {
   AssessmentError,
+  bestListingSource,
   type Db,
   factHandlesById,
   getJobDetail,
-  latestListingSource,
   listJobs,
   proposeProfileChange,
   searchJobIds,
@@ -137,7 +137,7 @@ export const getJobTool = createTool({
     const db = await getAppDb();
     const detail = await getJobDetail(db, jobId);
     if (!detail) return { ok: false as const, error: `no saved job with id ${jobId}` };
-    const source = includeListing ? await latestListingSource(db, jobId) : undefined;
+    const source = includeListing ? await bestListingSource(db, jobId) : undefined;
     return {
       ok: true as const,
       job: {

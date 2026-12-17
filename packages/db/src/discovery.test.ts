@@ -38,7 +38,7 @@ import {
   unseenMatchCount,
 } from "./discovery";
 import { createDb, type Db, migrateDb } from "./index";
-import { backfillCompanyKeys, latestListingSource, setJobStatus, upsertJob } from "./jobs";
+import { backfillCompanyKeys, bestListingSource, setJobStatus, upsertJob } from "./jobs";
 import { latestRunStatuses, recordRunEvents, startRun } from "./runs";
 import { type DiscoveryRun, jobs, type SourceRunResult } from "./schema";
 
@@ -86,7 +86,7 @@ describe("recordPosting", () => {
     expect(await record(posting())).toBe("new_job");
     const [job] = await listJobs(db);
     expect(job).toMatchObject({ title: "Founding Engineer", origin: "discovery", status: "new" });
-    const source = await latestListingSource(db, job?.id ?? "");
+    const source = await bestListingSource(db, job?.id ?? "");
     expect(source).toMatchObject({ kind: "board", provider: "himalayas", postedBasis: "exact" });
     expect(source?.content).toContain("Salary: €90,000–€120,000/year");
     expect(job?.postedAt?.toISOString()).toBe("2026-11-08T00:00:00.000Z");
@@ -374,7 +374,7 @@ describe("triage and matches", () => {
     );
     const matches = await digestMatches(db, { since: start, threshold: 60 });
     expect(matches.map((m) => m.triageScore)).toEqual([90, 65]);
-    const source = await latestListingSource(db, a?.id ?? "");
+    const source = await bestListingSource(db, a?.id ?? "");
     await saveDraft(db, {
       jobId: a?.id ?? "",
       assessment: {

@@ -1,6 +1,6 @@
 # Listing data quality review (2026-12-17)
 
-How clean and usable is the listing text we store (`app_sources.content`), now that the CV generator imports it through `/api/export/jobs/<id>` (the latest listing source, verbatim)? Read-only review of a production copy: 32,295 jobs, 42,809 sources, with a closer look at every job in the user's pipeline (shortlisted and later). Findings only; nothing here is fixed yet.
+How clean and usable is the listing text we store (`app_sources.content`), now that the CV generator imports it through `/api/export/jobs/<id>` (the latest listing source, verbatim)? Read-only review of a production copy: 32,295 jobs, 42,809 sources, with a closer look at every job in the user's pipeline (shortlisted and later). Fixed so far: see [Status](#status).
 
 **Summary:** discovery boards give clean, complete text for most jobs (LinkedIn, Himalayas, Jobgether, Built In, We Work Remotely, career sites: 0–2% short). The problems are concentrated: a few boards deliver stubs or broken encoding, "latest source wins" lets a stub replace a full posting, and pages the chat reads from a URL are stored as the whole web page. Pipeline jobs are disproportionately chat-ingested, so they get the noisiest text.
 
@@ -75,3 +75,14 @@ Of 74 chat-ingested jobs, 41 have no company, 45 no location, 5 no title (discov
 4. Markdown unescaping, location tidy-up, duplicate snapshots (7).
 
 Method: `app_*` tables copied from the Fly volume into a local file (read-only on the live database), then counted with SQL and Python; stub = < 150 words of description; mojibake = byte sequences like `Ã©`, `â€`.
+
+## Status
+
+Done (2026-12-17), in `readListing` (`packages/shared/src/listing-quality.ts`) and `bestListingSource` (`@copilot/db`), tuned on the same production copy:
+
+- **1 and 3:** a job's listing is the newest *complete* source, else the one with the most words; completeness counts description words only (not the snapshot header), and also fails on a company intro alone (short prose without role words) and on empty role sections. Used by the job page, assessments, triage, facts and the CV export.
+- **2:** stubs are marked (`quality.issues: ["stub"]`), the job page warns above the listing, and the export sends `complete: false`. Of 42,753 listing sources, 777 are now incomplete: NoDesk 118/126, Wellfound 59/125, Dice 176/1,227, HiringCafe 52, LinkedIn 328/35,157 (< 1%); empty role sections on exactly 5 pages (Notion, Clera ×2, Jobgether, an ATS page).
+- **4 (read side):** page reads are cleaned when read: LinkedIn pages parsed like ingest does (a 37,500-char page becomes 7,400), other pages lose images, link targets, cookie banners, navigation, application forms, share boxes, footers and "similar jobs" lists. Stored content stays raw (provenance); the job page still shows it verbatim.
+- **6:** encoding repaired when read (also double-encoded text); RemoteOK's anti-bot line removed. 1 source still garbled.
+
+Still open: 5 (company/location of chat-ingested jobs), getting full text for stub boards (2), markdown escapes and location tidy-up (7), and sending the cleaned text to the model instead of the raw page.

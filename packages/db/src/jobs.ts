@@ -10,6 +10,7 @@ import {
   MAX_JOB_TITLE_CHARS,
   normalizeJobLabels,
   normalizeText,
+  readListing,
 } from "@copilot/shared";
 import { and, desc, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
 import { atsKey } from "./ats";
@@ -355,16 +356,29 @@ export const isListingSource = (
 ) => source.kind !== "web" || (source.url !== null && source.url === canonicalUrl);
 
 /**
- * The most recently read listing of a job (see `isListingSource`), with its stored content.
+ * A job's listing (see `isListingSource`): the newest read that holds the whole posting
+ * (`readListing` in @copilot/shared), else the read with the most description words. So a later
+ * partial copy (a board that sends only the company intro) never replaces a full one.
  */
-export async function latestListingSource(db: Db, jobId: string): Promise<Source | undefined> {
+export async function bestListingSource(db: Db, jobId: string): Promise<Source | undefined> {
   const job = await db.query.jobs.findFirst({ where: eq(jobs.id, jobId) });
   if (!job) return undefined;
   const rows = await db.query.sources.findMany({
     where: eq(sources.jobId, jobId),
     orderBy: desc(sources.retrievedAt),
   });
-  return rows.find((s) => isListingSource(s, job.canonicalUrl));
+  let fallback: Source | undefined;
+  let mostWords = -1;
+  for (const source of rows) {
+    if (!isListingSource(source, job.canonicalUrl)) continue;
+    const read = readListing(source);
+    if (read.complete) return source;
+    if (read.quality.words > mostWords) {
+      mostWords = read.quality.words;
+      fallback = source;
+    }
+  }
+  return fallback;
 }
 
 type Writer = Pick<Db, "run">;

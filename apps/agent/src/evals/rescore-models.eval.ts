@@ -3,11 +3,11 @@ import { join } from "node:path";
 import { gateway } from "@ai-sdk/gateway";
 import {
   addSource,
+  bestListingSource,
   currentProfile,
   decideApproval,
   findWorkspaceRoot,
   getJobDetail,
-  latestListingSource,
   proposeProfileChange,
   resetAppTables,
   resolveDatabaseUrl,
@@ -623,7 +623,7 @@ describe.skipIf(!REAL || !MODELS)("rescorer comparison on real jobs (live, opt-i
     const jobTexts = new Map<string, string>();
     for (const job of candidates) {
       if (sample.length >= REAL_SAMPLE) break;
-      const source = await latestListingSource(db, job.id);
+      const source = await bestListingSource(db, job.id);
       if (!source) continue;
       const listing = parseStoredListing(source.kind, source.content);
       jobTexts.set(
