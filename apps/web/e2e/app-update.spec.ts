@@ -20,7 +20,7 @@ async function openNewJob(page: Page, company: string) {
   await expect(visible(page, '[data-role="assistant"]').last()).toContainText(
     "Mock reply: save_job_draft v1",
   );
-  await page.goto(`/jobs?q=${encodeURIComponent(company)}`);
+  await page.goto(`/jobs?tab=active&q=${encodeURIComponent(company)}`);
   await page
     .getByRole("table", { name: "Jobs" })
     .getByRole("link", { name: /Yard Planner/ })
@@ -74,7 +74,7 @@ test("a save while the server restarts keeps the note, without the banner", asyn
 });
 
 test("returning to a page from an older deploy shows the update banner", async ({ page }) => {
-  await page.goto("/jobs");
+  await page.goto("/jobs?tab=active");
   await page.route("**/api/version", (route) =>
     route.fulfill({ json: { deploymentId: "newer-deploy" } }),
   );

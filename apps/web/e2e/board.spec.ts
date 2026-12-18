@@ -23,7 +23,7 @@ async function shortlistListing(page: Page, listing: string, company: string) {
   await expect(visible(page, '[data-role="assistant"]').last()).toContainText(
     "Mock reply: save_job_draft v1",
   );
-  await page.goto(`/jobs?q=${encodeURIComponent(company)}`);
+  await page.goto(`/jobs?tab=active&q=${encodeURIComponent(company)}`);
   const row = page.getByRole("table", { name: "Jobs" }).getByRole("row").filter({
     hasText: company,
   });
@@ -61,7 +61,7 @@ test("track interview rounds on the board and keep a note on the job", async ({ 
     .locator("section[data-lane] li")
     .filter({ hasText: "Orbit Freight", visible: true });
   await expect(card).toHaveCount(0);
-  await page.goto("/jobs?q=Orbit+Freight");
+  await page.goto("/jobs?tab=active&q=Orbit+Freight");
   const row = page.getByRole("table", { name: "Jobs" }).getByRole("row").filter({
     hasText: "Orbit Freight",
   });
@@ -142,7 +142,7 @@ test("reorder cards within a column by their handle, and keep the order", async 
     await expect(visible(page, '[data-role="assistant"]').last()).toContainText(
       "Mock reply: save_job_draft v1",
     );
-    await page.goto(`/jobs?q=${encodeURIComponent(company)}`);
+    await page.goto(`/jobs?tab=active&q=${encodeURIComponent(company)}`);
     const row = page.getByRole("table", { name: "Jobs" }).getByRole("row").filter({
       hasText: company,
     });

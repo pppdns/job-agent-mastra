@@ -17,7 +17,7 @@ test("track a job through statuses, archive it and bring it back", async ({ page
   );
 
   // Search narrows the list to the job; new jobs start as New.
-  await page.goto("/jobs");
+  await page.goto("/jobs?tab=active");
   await page.getByRole("searchbox", { name: "Search jobs" }).fill("Pipeline Works");
   await page.getByRole("searchbox", { name: "Search jobs" }).press("Enter");
   await expect(page).toHaveURL(/q=Pipeline\+Works/);
@@ -34,6 +34,16 @@ test("track a job through statuses, archive it and bring it back", async ({ page
   await expect(table.getByRole("row")).toHaveCount(2); // header + the job
   const status = row.getByRole("button", { name: /^Status of / });
   await expect(status).toHaveText("New");
+
+  // Seen moves it out of New without archiving it.
+  await status.click();
+  await page.getByRole("menuitemradio", { name: "Seen" }).click();
+  await expect(status).toHaveText("Seen");
+  await openTab(/^New/);
+  await expect(row).toHaveCount(0);
+  await openTab(/^Seen/);
+  await expect(row).toBeVisible();
+  await openTab(/^Active/);
 
   // Applied shows on its tab and keeps the job active.
   await status.click();
@@ -81,7 +91,7 @@ test("mark a job as top on its page, see the badge and filter by it", async ({ p
 
   const table = page.getByRole("table", { name: "Jobs" });
   const row = table.getByRole("row").filter({ hasText: "Starling Forge" });
-  await page.goto("/jobs");
+  await page.goto("/jobs?tab=active");
   await expect(row).toBeVisible();
   await expect(row.getByText("Top", { exact: true })).toHaveCount(0);
 
@@ -96,7 +106,7 @@ test("mark a job as top on its page, see the badge and filter by it", async ({ p
   await expect(page.getByRole("button", { name: /^Status of / })).toHaveText("New");
 
   // The list shows the badge, and "Top only" keeps just top jobs.
-  await page.goto("/jobs");
+  await page.goto("/jobs?tab=active");
   await expect(row.getByText("Top", { exact: true })).toBeVisible();
   // Controlled checkbox: it turns checked once the filtered list has loaded.
   const topOnly = page.getByRole("checkbox", { name: "Top only" });
@@ -128,7 +138,7 @@ test("filter by a tag from the title, correct a job's tags and filter by the cor
   // The title's level is a tag right away; the Level filter keeps jobs with it.
   const table = page.getByRole("table", { name: "Jobs" });
   const row = table.getByRole("row").filter({ hasText: "Tessaly Works" });
-  await page.goto("/jobs");
+  await page.goto("/jobs?tab=active");
   await page.getByRole("button", { name: /^Level/ }).click();
   await page.getByRole("option", { name: /^Principal/ }).click();
   await expect(page).toHaveURL(/level=principal/);
@@ -147,7 +157,7 @@ test("filter by a tag from the title, correct a job's tags and filter by the cor
   await expect(page.getByRole("region", { name: "At a glance (job)" })).toContainText("Rust");
 
   // The correction is what the list filters on.
-  await page.goto("/jobs?tech=Rust");
+  await page.goto("/jobs?tab=active&tech=Rust");
   await expect(row).toBeVisible();
   await expect(table.getByRole("row")).toHaveCount(2); // header + the job
 
@@ -173,7 +183,7 @@ test("add your own labels, mark them important or as actions and edit them from 
   const table = page.getByRole("table", { name: "Jobs" });
   const row = table.getByRole("row").filter({ hasText: "Quillon Labs" });
   const rowLabels = row.getByRole("list", { name: "Your labels" }).getByRole("listitem");
-  await page.goto("/jobs");
+  await page.goto("/jobs?tab=active");
   await expect(row).toBeVisible();
   await expect(rowLabels).toHaveCount(0);
 
@@ -208,7 +218,7 @@ test("add your own labels, mark them important or as actions and edit them from 
   // The list row shows both, the important one first; the row menu edits them.
   // A full page load drops label saves still queued: wait until they have all landed.
   await expect(page.getByRole("group", { name: "Labels" })).toHaveAttribute("aria-busy", "false");
-  await page.goto("/jobs");
+  await page.goto("/jobs?tab=active");
   await expect(rowLabels).toHaveText(["Call Anna (important)", "Referral (action)"]);
   await expect(rowLabels.first()).toHaveAttribute("data-important", "true");
   await expect(rowLabels.last()).toHaveAttribute("data-action", "true");

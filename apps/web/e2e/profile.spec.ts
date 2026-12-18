@@ -84,7 +84,7 @@ test("approved profile reaches new chats; local notes and assessments behave", a
     args: [threadA ?? ""],
   });
   db.close();
-  await page.goto("/jobs");
+  await page.goto("/jobs?tab=active");
   await expect(
     page
       .getByRole("table", { name: "Jobs" })

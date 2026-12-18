@@ -49,7 +49,7 @@ test("a saved job's URL in a new chat is recognized without reading it again", a
   await page.goto(jobPath);
   await expect(page.getByText("Posted 2 Mar 2026")).toBeVisible();
   await expect(page.getByText(/^Added \d{1,2} \w+ \d{4}$/)).toBeVisible();
-  await page.goto("/jobs");
+  await page.goto("/jobs?tab=active");
   const row = page
     .getByRole("table", { name: "Jobs" })
     .getByRole("row")

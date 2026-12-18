@@ -23,7 +23,7 @@ test("re-score stale jobs from /jobs", async ({ page }) => {
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByLabel("Your profile")).toContainText("Prefers Lisbon");
 
-  await page.goto("/jobs");
+  await page.goto("/jobs?tab=active");
   const row = page
     .getByRole("table", { name: "Jobs" })
     .getByRole("row")
@@ -44,7 +44,7 @@ test("re-score stale jobs from /jobs", async ({ page }) => {
   await expect(job).toContainText("Saved · v2");
   await expect(results.getByRole("button", { name: /^Approve/ })).toHaveCount(0);
 
-  await page.goto("/jobs");
+  await page.goto("/jobs?tab=active");
   await expect(row).not.toContainText("Profile changed · review");
 });
 
@@ -59,7 +59,7 @@ test("re-score all active jobs from /jobs after confirming", async ({ page }) =>
     "Mock reply: save_job_draft v1",
   );
 
-  await page.goto("/jobs");
+  await page.goto("/jobs?tab=active");
   await page.getByRole("button", { name: "Re-score all" }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("Re-score all active jobs?");

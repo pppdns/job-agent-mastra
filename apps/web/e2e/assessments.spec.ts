@@ -32,7 +32,7 @@ test("assessments save without approval and keep earlier versions", async ({ pag
     "Mock reply: save_job_draft v2",
   );
 
-  await page.goto("/jobs");
+  await page.goto("/jobs?tab=active");
   const row = page
     .getByRole("table", { name: "Jobs" })
     .getByRole("row")
@@ -65,7 +65,7 @@ test("shows the listing's salary in the chat, the job list and the job page", as
   await expect(card).toContainText(salary);
   const jobPath = await card.getByRole("link", { name: "Open job" }).getAttribute("href");
 
-  await page.goto("/jobs");
+  await page.goto("/jobs?tab=active");
   const row = page
     .getByRole("table", { name: "Jobs" })
     .getByRole("row")

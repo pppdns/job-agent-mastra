@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 // Discovery on the fixture sources (fixtures/sources): a manual run stores screened jobs from
 // every board with a fixture (cross-board duplicates merged), shows per-source results and what the screen
 // dropped; loosening the settings re-screens and lets a dropped posting through; then the inbox
-// tools: unseen filter, Keep anyway, the company page and bulk dismiss.
+// tools: bulk Seen (out of New, into the Seen tab), Keep anyway, the company page and bulk dismiss.
 
 test("run discovery, see screened jobs, loosen the screen", async ({ page }) => {
   test.setTimeout(90_000);
@@ -44,7 +44,7 @@ test("run discovery, see screened jobs, loosen the screen", async ({ page }) => 
   await expect(row).toContainText("We Work Remotely");
   await expect(row).toContainText("New");
 
-  // New matches count on the Jobs nav item until opened.
+  // New matches count on the Jobs nav item while they're New; opening one doesn't change that.
   const badge = page.getByLabel(/^\d+ new match/).filter({ visible: true });
   await expect(badge).toHaveText("7");
   await row.getByRole("link").first().click();
@@ -56,9 +56,9 @@ test("run discovery, see screened jobs, loosen the screen", async ({ page }) => 
       .filter({ visible: true })
       .getByRole("link"),
   ).not.toHaveCount(0);
-  await expect(badge).toHaveText("6");
   await page.goto("/jobs?q=Pebblework");
-  await expect(page.getByText(/No active jobs match/)).toBeVisible();
+  await expect(page.getByText(/No new jobs match/)).toBeVisible();
+  await expect(badge).toHaveText("7");
 
   // A second run while nothing is new: everything is "seen before", no new jobs.
   await page.goto("/discovery");
@@ -85,11 +85,23 @@ test("run discovery, see screened jobs, loosen the screen", async ({ page }) => 
   // Let through by the settings change: triaged on the next run.
   await expect(intern).toContainText("Triage pending");
 
-  // Inbox tools: the unseen filter, keeping a dropped posting, the company page, bulk dismiss.
-  await page.goto("/jobs?tab=new&unseen=1");
-  const inbox = page.getByRole("table", { name: "Jobs" });
-  await expect(inbox.getByRole("row").filter({ hasText: "Lanternfish" })).toHaveCount(1);
-  await expect(inbox.getByRole("row").filter({ hasText: "Quillfeather" })).toHaveCount(0);
+  // Inbox tools: bulk Seen, keeping a dropped posting, the company page, bulk dismiss.
+  const bar = page.getByRole("toolbar", { name: "Selected jobs" });
+  // A click before hydration checks the box without React seeing it: retry until the bar shows.
+  const selectAll = async (n: number) =>
+    expect(async () => {
+      await page.getByRole("checkbox", { name: "Select all jobs on this page" }).check();
+      await expect(bar).toContainText(`${n} selected`, { timeout: 1_000 });
+    }).toPass();
+  await page.goto("/jobs?q=Quillfeather");
+  await selectAll(1);
+  await bar.getByRole("button", { name: "Seen", exact: true }).click();
+  await expect(page.getByText(/No new jobs match/)).toBeVisible();
+  await expect(badge).toHaveText("6");
+  await page.goto("/jobs?tab=seen&q=Quillfeather");
+  await expect(
+    page.getByRole("table", { name: "Jobs" }).getByRole("row").filter({ hasText: "Quillfeather" }),
+  ).toHaveCount(1);
 
   await page.goto("/jobs?tab=screened");
   const dropped = page.getByRole("region", { name: "Dropped by the screen" });
@@ -112,14 +124,9 @@ test("run discovery, see screened jobs, loosen the screen", async ({ page }) => 
   ).toHaveCount(2);
 
   await page.goto("/jobs?q=Tidewater");
-  const bar = page.getByRole("toolbar", { name: "Selected jobs" });
-  // A click before hydration checks the box without React seeing it: retry until the bar shows.
-  await expect(async () => {
-    await page.getByRole("checkbox", { name: "Select all jobs on this page" }).check();
-    await expect(bar).toContainText("2 selected", { timeout: 1_000 });
-  }).toPass();
+  await selectAll(2);
   await bar.getByRole("button", { name: "Dismiss" }).click();
-  await expect(page.getByText(/No active jobs match/)).toBeVisible();
+  await expect(page.getByText(/No new jobs match/)).toBeVisible();
   await page.goto("/jobs?q=Tidewater&tab=archived");
   await expect(page.getByRole("table", { name: "Jobs" }).getByRole("row")).toHaveCount(3);
 });

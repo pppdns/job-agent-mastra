@@ -69,7 +69,7 @@ test("research streams real progress and shows cited findings", async ({ page })
   await page.reload();
   await expect(lastReply(page).getByLabel("Research progress")).toContainText("Research finished");
 
-  await page.goto("/jobs");
+  await page.goto("/jobs?tab=active");
   await page
     .getByRole("table", { name: "Jobs" })
     .getByRole("link", { name: /^Platform Engineer/ })
