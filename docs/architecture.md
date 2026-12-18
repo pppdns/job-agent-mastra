@@ -357,12 +357,12 @@ Tags are rewritten in the same transaction as every write that changes their inp
 
 ## Closed listings
 
-Every morning (06:30, before discovery) the `check-listings` workflow re-checks the links of shortlisted and to-apply jobs and new jobs scored at least the digest threshold. Each site has one deterministic rule proven on real listings (LinkedIn's closed banner or a 404, ATS APIs answering 404, boards answering 410 with their expired text); anything else is "unknown" and changes nothing. A closed link dismisses the job only while it is still `new`, `shortlisted` or `to_apply`, records why (shown on the job page), and the day's dismissals are emailed. "Check listings" on /discovery runs the same check now on the groups the user ticks (shortlisted, to apply, top new, other new; counts shown) and shows the last check with the jobs it dismissed. Details: [apps/agent/src/listings/AGENTS.md](../apps/agent/src/listings/AGENTS.md).
+Every morning (06:30, before discovery) the `check-listings` workflow re-checks the links of shortlisted, to-apply and seen jobs and new jobs scored at least the digest threshold. Each site has one deterministic rule proven on real listings (LinkedIn's closed banner or a 404, ATS APIs answering 404, boards answering 410 with their expired text); anything else is "unknown" and changes nothing. A closed link dismisses the job only while it is still `new`, `seen`, `shortlisted` or `to_apply`, records why (shown on the job page), and the day's dismissals are emailed. "Check listings" on /discovery runs the same check now on the groups the user ticks (shortlisted, to apply, seen, top new, other new; counts shown) and shows the last check with the jobs it dismissed. Details: [apps/agent/src/listings/AGENTS.md](../apps/agent/src/listings/AGENTS.md).
 
 ```mermaid
 flowchart LR
-  CRON["schedule 06:30"] --> SEL[shortlisted + to apply + new ≥ digest threshold] --> CHK{per-site rule}
-  CHK -->|closed| DIS[dismiss + archive<br/>if still new/shortlisted/to apply] --> MAIL["email: N jobs no longer available"]
+  CRON["schedule 06:30"] --> SEL[shortlisted + to apply + seen + new ≥ digest threshold] --> CHK{per-site rule}
+  CHK -->|closed| DIS[dismiss + archive<br/>if still new/seen/shortlisted/to apply] --> MAIL["email: N jobs no longer available"]
   CHK -->|open / unknown / no rule| KEEP[unchanged]
 ```
 

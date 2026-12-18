@@ -294,6 +294,15 @@ Production analysis (copy of 2026-12-16, ~860 visible jobs): a quarter had no le
 - [x] Backfill on Fly after merge: 496 of 497 visible jobs re-read for $0.63 (2026-12-17); a tech list over 8 failed validation, so the schema now accepts longer lists and keeps the first 8
 - Later: `find_saved_jobs` filters by tags
 
+### Manual "Seen" status (2026-12-18)
+
+Opening a job marked it seen, so jobs left the New inbox without the user deciding anything.
+
+- [x] `seen` is a status the user sets (status menu, bulk bar, chat): fine but not picked, out of New, not archived, revisited from the Seen tab; opening a job changes nothing; `seen_at`, the "New" row badge and the "Unseen only" filter removed
+- [x] /jobs opens on New (first tab); Active moved next to Archived
+- [x] Migration: jobs auto-marked seen within 3 weeks are New again, older ones Seen
+- [x] The listing check covers Seen jobs daily
+
 ## Simplifications chosen (tell me if any is unacceptable)
 
 1. **Reconnect across agent-server restarts** would need Redis (shared event cache). Plan: in-process cache — browser refresh/reconnect works; after a server restart the run is marked interrupted with partial results kept, and you re-ask. Redis can be added later without redesign.
