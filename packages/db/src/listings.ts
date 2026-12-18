@@ -6,10 +6,11 @@ import { type Job, jobs, type ListingClosed, postings, sources } from "./schema"
 import { serializeWrites } from "./write-lock";
 
 // The daily listing check (apps/agent/src/listings): which jobs to look at, their links, and
-// dismissing a job whose listing closed. Only `new`, `shortlisted` and `to_apply` jobs are ever dismissed.
+// dismissing a job whose listing closed. Only `new`, `seen`, `shortlisted` and `to_apply` jobs are
+// ever dismissed.
 
 /** Statuses the listing check may dismiss: the user hasn't applied yet. */
-export const LISTING_CHECK_STATUSES = ["new", "shortlisted", "to_apply"] as const;
+export const LISTING_CHECK_STATUSES = ["new", "seen", "shortlisted", "to_apply"] as const;
 
 export type JobToCheck = {
   id: string;
@@ -23,13 +24,18 @@ export type JobToCheck = {
 /**
  * The groups of jobs a listing check can cover; disjoint, so their counts add up. The daily run
  * checks `DAILY_LISTING_SCOPES`; /discovery lets the user pick any.
- * - `shortlisted`, `to_apply`: jobs in that status
+ * - `shortlisted`, `to_apply`, `seen`: jobs in that status (seen = kept in reserve to revisit)
  * - `top_new`: new jobs the user would see that came from a chat or scored at least the digest threshold
  * - `other_new`: the other new jobs the user would see
  */
-export const LISTING_SCOPES = ["shortlisted", "to_apply", "top_new", "other_new"] as const;
+export const LISTING_SCOPES = ["shortlisted", "to_apply", "seen", "top_new", "other_new"] as const;
 export type ListingScope = (typeof LISTING_SCOPES)[number];
-export const DAILY_LISTING_SCOPES: readonly ListingScope[] = ["shortlisted", "to_apply", "top_new"];
+export const DAILY_LISTING_SCOPES: readonly ListingScope[] = [
+  "shortlisted",
+  "to_apply",
+  "seen",
+  "top_new",
+];
 
 /** Most jobs one listing check looks at (least recently checked first). */
 export const LISTING_CHECK_LIMIT = 500;
@@ -47,6 +53,7 @@ function scopeCondition(scope: ListingScope, settings: ScopeSettings) {
   switch (scope) {
     case "shortlisted":
     case "to_apply":
+    case "seen":
       return eq(jobs.status, scope);
     case "top_new":
       return and(eq(jobs.status, "new"), visibleJobs(settings.triageThreshold), topNew(settings));

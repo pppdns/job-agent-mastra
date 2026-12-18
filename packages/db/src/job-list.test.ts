@@ -19,10 +19,10 @@ import {
   jobsAwaitingTriage,
   jobsToAssess,
   keepPosting,
+  newMatchCount,
   recordPosting,
   saveTriage,
   startDiscoveryRun,
-  unseenMatchCount,
 } from "./discovery";
 import {
   countAwaitingExtraction,
@@ -153,13 +153,12 @@ describe("listJobsPage", () => {
     expect(page.jobs.map((j) => j.id)).toEqual([strong, t90, t70, weak, pending]);
   });
 
-  it("filters by score, age, unseen and top; keeps search order for latest", async () => {
+  it("filters by score, age and top; keeps search order for latest", async () => {
     const a = await discovered("a", 90, { postedAt: new Date(now.getTime() - 2 * DAY) });
     const b = await discovered("b", 65, {
       source: "linkedin",
       postedAt: new Date(now.getTime() - 10 * DAY),
     });
-    await db.update(jobs).set({ seenAt: now }).where(eq(jobs.id, b));
     const ids = (q: Parameters<typeof listJobsPage>[1]) =>
       listJobsPage(db, q).then((r) => r.jobs.map((j) => j.id));
     const base = { tab: "active" as const, sort: "latest" as const, limit: 10, offset: 0 };
@@ -167,7 +166,6 @@ describe("listJobsPage", () => {
     expect(await ids({ ...base, postedMaxDays: 7 })).toEqual([a]);
     expect(await ids({ ...base, postedMinDays: 7, postedMaxDays: 14 })).toEqual([b]);
     expect(await ids({ ...base, postedMinDays: 14 })).toEqual([]);
-    expect(await ids({ ...base, unseen: true })).toEqual([a]);
     await setJobTop(db, b, true);
     expect(await ids({ ...base, top: true })).toEqual([b]);
     expect(await ids({ ...base, ids: [b, a] })).toEqual([b, a]);
@@ -178,11 +176,22 @@ describe("listJobsPage", () => {
     const a = await discovered("a", 90);
     await discovered("b", 70);
     const c = await discovered("c", 70);
+    const d = await discovered("d", 75);
     await setJobStatus(db, a, "shortlisted");
     await setJobStatus(db, c, "dismissed");
+    await setJobStatus(db, d, "seen");
     const counts = await jobTabCounts(db, {});
-    expect(counts).toMatchObject({ active: 2, new: 1, shortlisted: 1, archived: 1, dismissed: 0 });
+    expect(counts).toMatchObject({
+      active: 3,
+      new: 1,
+      seen: 1,
+      shortlisted: 1,
+      archived: 1,
+      dismissed: 0,
+    });
     expect((await jobTabCounts(db, { minScore: 80 })).active).toBe(1);
+    const page = await listJobsPage(db, { tab: "seen", sort: "fit", limit: 10, offset: 0 });
+    expect(page.jobs.map((j) => j.id)).toEqual([d]);
   });
 });
 
@@ -443,7 +452,7 @@ describe("location eligibility", () => {
     const args = { since, threshold: 0, limit: 10 };
     expect(await jobsToAssess(db, args)).toEqual([]);
     expect(await digestMatches(db, args)).toEqual([]);
-    expect(await unseenMatchCount(db)).toBe(0);
+    expect(await newMatchCount(db)).toBe(0);
     await keepJob(db, id);
     expect((await digestMatches(db, args)).map((m) => m.id)).toEqual([id]);
   });

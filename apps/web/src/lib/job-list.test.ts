@@ -27,7 +27,6 @@ describe("parseJobListParams", () => {
         mode: "remote",
         country: "Hungary,EMEA",
         ai: "1",
-        unseen: "1",
         top: "1",
         page: "3",
       }),
@@ -45,7 +44,6 @@ describe("parseJobListParams", () => {
         country: ["Hungary", "EMEA"],
         ai: ["yes"],
       },
-      unseen: true,
       top: true,
       page: 3,
     });
@@ -60,13 +58,12 @@ describe("parseJobListParams", () => {
         page: "-1",
       }),
     ).toEqual({
-      tab: "active",
+      tab: "new",
       q: "",
-      sort: "latest",
+      sort: "fit",
       minScore: undefined,
       posted: undefined,
       tags: {},
-      unseen: false,
       top: false,
       page: 1,
     });
@@ -85,41 +82,47 @@ describe("parseJobListParams", () => {
     expect(ageRangeLabel({ min: 40 })).toBe("Over 40 days ago");
   });
 
-  it("sorts the New tab (the inbox) by best fit by default", () => {
+  it("opens on New and sorts New and Seen by best fit by default", () => {
+    expect(parseJobListParams({}).tab).toBe("new");
     expect(defaultSort("new")).toBe("fit");
-    expect(parseJobListParams({ tab: "new" }).sort).toBe("fit");
+    expect(defaultSort("seen")).toBe("fit");
+    expect(parseJobListParams({ tab: "active" }).sort).toBe("latest");
     expect(parseJobListParams({ tab: "applied" }).sort).toBe("latest");
   });
 
   it("round-trips through jobListHref without defaults", () => {
     const params = parseJobListParams({
-      tab: "new",
+      tab: "active",
       min: "60",
       posted: "-7",
       tech: "C#,.NET",
       ai: "1",
       page: "2",
     });
-    expect(jobListHref(params)).toBe("/jobs?tab=new&min=60&posted=-7&tech=C%23%2C.NET&ai=1&page=2");
+    expect(jobListHref(params)).toBe(
+      "/jobs?tab=active&min=60&posted=-7&tech=C%23%2C.NET&ai=1&page=2",
+    );
     expect(
       parseJobListParams(
         Object.fromEntries(new URL(`http://x${jobListHref(params)}`).searchParams),
       ),
     ).toEqual(params);
     expect(jobListHref(parseJobListParams({}))).toBe("/jobs");
+    expect(jobListHref(parseJobListParams({ tab: "new", sort: "fit" }))).toBe("/jobs");
+    expect(jobListHref(parseJobListParams({ tab: "seen" }))).toBe("/jobs?tab=seen");
   });
 
   it("goes back to page 1 and the tab's default sort when the list changes", () => {
-    const params = parseJobListParams({ tab: "new", page: "4" });
-    expect(withParams(params, { minScore: 90 })).toBe("/jobs?tab=new&min=90");
+    const params = parseJobListParams({ tab: "active", page: "4" });
+    expect(withParams(params, { minScore: 90 })).toBe("/jobs?tab=active&min=90");
     expect(withParams(params, { tab: "applied" })).toBe("/jobs?tab=applied");
     expect(hasFilters(params)).toBe(false);
-    expect(hasFilters({ ...params, unseen: true })).toBe(true);
-    expect(withParams(params, { top: true })).toBe("/jobs?tab=new&top=1");
-    expect(withTag(params, "level", ["staff"])).toBe("/jobs?tab=new&level=staff");
-    const filtered = parseJobListParams({ tab: "new", level: "staff", tech: "Go", top: "1" });
+    expect(hasFilters({ ...params, top: true })).toBe(true);
+    expect(withParams(params, { top: true })).toBe("/jobs?tab=active&top=1");
+    expect(withTag(params, "level", ["staff"])).toBe("/jobs?tab=active&level=staff");
+    const filtered = parseJobListParams({ tab: "active", level: "staff", tech: "Go", top: "1" });
     expect(filterCount(filtered)).toBe(3);
-    expect(withTag(filtered, "level", [])).toBe("/jobs?tab=new&tech=Go&top=1");
-    expect(withoutFilters(filtered)).toBe("/jobs?tab=new");
+    expect(withTag(filtered, "level", [])).toBe("/jobs?tab=active&tech=Go&top=1");
+    expect(withoutFilters(filtered)).toBe("/jobs?tab=active");
   });
 });

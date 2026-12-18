@@ -29,10 +29,11 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 /**
  * Whose move it is, in one hue so it never competes with fit's colors: tinted = the user's move
  * (apply, prepare, decide), quiet with a check = waiting on the employer, plain = untouched,
- * muted = closed.
+ * dashed = seen (kept in reserve), muted = closed.
  */
 const STATUS_STYLE: Record<JobStatus, string> = {
   new: "",
+  seen: "border-dashed",
   shortlisted: "border-info/40 bg-info/10 text-info",
   to_apply: "border-info/60 bg-info/15 text-info",
   applied: "text-muted-foreground",

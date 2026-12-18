@@ -1,6 +1,11 @@
-/** Where a job stands in the user's own search (manual bookkeeping, no external actions). */
+/**
+ * Where a job stands in the user's own search (manual bookkeeping, no external actions). `seen`:
+ * the user looked at the job and kept it in reserve (fine, but not picked); it leaves the New list
+ * without closing, so the user can come back to it.
+ */
 export const JOB_STATUSES = [
   "new",
+  "seen",
   "shortlisted",
   "to_apply",
   "applied",
@@ -14,6 +19,7 @@ export type JobStatus = (typeof JOB_STATUSES)[number];
 
 export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
   new: "New",
+  seen: "Seen",
   shortlisted: "Shortlisted",
   to_apply: "To apply",
   applied: "Applied",

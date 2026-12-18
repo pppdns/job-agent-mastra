@@ -21,9 +21,9 @@ import {
   jobsToAssess,
   knownExternalIds,
   listDiscoveryRuns,
-  markJobSeen,
   modelSpendByRun,
   modelSpendSince,
+  newMatchCount,
   postingSourcesByJob,
   recordFunnel,
   recordPosting,
@@ -35,7 +35,6 @@ import {
   sourceStates,
   sourceStatsSince,
   startDiscoveryRun,
-  unseenMatchCount,
 } from "./discovery";
 import { createDb, type Db, migrateDb } from "./index";
 import { backfillCompanyKeys, bestListingSource, setJobStatus, upsertJob } from "./jobs";
@@ -391,9 +390,9 @@ describe("triage and matches", () => {
     // Below the threshold: hidden from the list, not a match.
     expect(await listJobs(db)).toHaveLength(2);
 
-    expect(await unseenMatchCount(db)).toBe(2);
-    await markJobSeen(db, a?.id ?? "");
-    expect(await unseenMatchCount(db)).toBe(1);
+    expect(await newMatchCount(db)).toBe(2);
+    await setJobStatus(db, a?.id ?? "", "seen");
+    expect(await newMatchCount(db)).toBe(1);
   });
 
   it("adds the funnel's model cost to the run's cost", async () => {

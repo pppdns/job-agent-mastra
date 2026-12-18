@@ -326,8 +326,8 @@ describe("job status", () => {
     expect(rejected?.archivedAt?.getTime()).toBe(dismissed?.archivedAt?.getTime());
     const noReply = await setJobStatus(db, job.id, "no_reply");
     expect(noReply).toMatchObject({ status: "no_reply", archivedAt: dismissed?.archivedAt });
-    const reopened = await setJobStatus(db, job.id, "shortlisted");
-    expect(reopened?.archivedAt).toBeNull();
+    const reopened = await setJobStatus(db, job.id, "seen");
+    expect(reopened).toMatchObject({ status: "seen", archivedAt: null });
   });
 
   it("is a no-op for the current status and undefined for unknown jobs", async () => {

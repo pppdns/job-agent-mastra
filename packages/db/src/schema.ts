@@ -122,8 +122,6 @@ export const jobs = sqliteTable(
     labels: text("labels", { mode: "json" }).$type<JobLabel[]>(),
     /** The user's order within its Board column (0 = top); null = not arranged, sorts after. */
     boardPosition: integer("board_position"),
-    /** When the user first opened a discovered job (null = unseen). */
-    seenAt: integer("seen_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },

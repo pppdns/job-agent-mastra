@@ -208,8 +208,6 @@ export type JobOverview = {
   eligibility: Eligibility | null;
   /** The listing's words the eligibility rests on. */
   eligibilityQuote: string | null;
-  /** When the user first opened a discovered job (null = a new, unseen match). */
-  seenAt: Date | null;
   /** Filter tags as the user sees them (`app_job_tags`, corrections applied). */
   tags: JobTag[];
   /** Kinds the user corrected (their values replace the listing's). */
@@ -280,7 +278,6 @@ export const overviewColumns = {
   facts: jobs.facts,
   eligibility: jobs.eligibility,
   eligibilityQuote: jobs.eligibilityQuote,
-  seenAt: jobs.seenAt,
   tagOverrides: jobs.tagOverrides,
   tagsJson: sql<
     string | null

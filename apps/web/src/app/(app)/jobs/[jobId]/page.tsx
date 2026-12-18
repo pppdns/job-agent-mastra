@@ -45,7 +45,6 @@ import { JobTagsEditor } from "@/components/job-tags-editor";
 import { JobTitle } from "@/components/job-title";
 import { AssessButton } from "@/components/keep-buttons";
 import { ListingDocument } from "@/components/listing-document";
-import { MarkSeen } from "@/components/mark-seen";
 import { PageHeader } from "@/components/page-header";
 import { ResearchJobButtons } from "@/components/research-job-buttons";
 import { TopToggle } from "@/components/top-mark";
@@ -225,7 +224,6 @@ async function JobDetail({ params }: Pick<PageProps<"/jobs/[jobId]">, "params">)
             </span>
           )}
         </p>
-        {job.origin === "discovery" && job.seenAt === null && <MarkSeen jobId={job.id} />}
       </div>
 
       <Progress job={job} />

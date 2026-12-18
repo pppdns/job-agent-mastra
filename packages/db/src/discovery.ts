@@ -721,29 +721,14 @@ export async function digestMatches(
   }));
 }
 
-/** First time the user opens a discovered job: it stops counting as a new match. */
-export function markJobSeen(db: Db, jobId: string): Promise<void> {
-  return serializeWrites(db, async () => {
-    await db
-      .update(jobs)
-      .set({ seenAt: new Date() })
-      .where(and(eq(jobs.id, jobId), isNull(jobs.seenAt), eq(jobs.origin, "discovery")));
-  });
-}
-
-/** Discovered matches (visible, triaged) the user hasn't opened yet. */
-export async function unseenMatchCount(db: Db): Promise<number> {
+/** Discovered matches (visible, triaged) still `new`: the user hasn't sorted them yet. */
+export async function newMatchCount(db: Db): Promise<number> {
   const settings = await getSearchSettings(db);
   const [row] = await db
     .select({ n: sql<number>`count(*)` })
     .from(jobs)
     .where(
-      and(
-        openDiscovered,
-        notLocationBlocked,
-        isNull(jobs.seenAt),
-        gte(jobs.triageScore, settings.triageThreshold),
-      ),
+      and(openDiscovered, notLocationBlocked, gte(jobs.triageScore, settings.triageThreshold)),
     );
   return row?.n ?? 0;
 }

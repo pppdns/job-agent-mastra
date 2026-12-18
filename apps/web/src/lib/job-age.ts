@@ -36,7 +36,7 @@ export type AgeTone = "success" | "muted" | "warning" | "destructive";
 export type Age = { label: string; short: string; tone: AgeTone; tooltip: string; date: Date };
 
 /** Statuses where freshness still matters: the user hasn't applied yet. */
-const DECIDING: readonly JobStatus[] = ["new", "shortlisted", "to_apply"];
+const DECIDING: readonly JobStatus[] = ["new", "seen", "shortlisted", "to_apply"];
 
 /** Age bounds in days of the pill's colors (the Posted filter's presets use the same). */
 export const AGE_FRESH_DAYS = 7;

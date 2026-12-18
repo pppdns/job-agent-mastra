@@ -13,7 +13,7 @@ import {
 
 /**
  * Without `active`, renders the static links (prerendered fallback) without reading the URL.
- * `newMatches`: discovered matches not opened yet (badge on Jobs).
+ * `newMatches`: discovered matches still New, not sorted yet (badge on Jobs).
  */
 export function NavLinks({
   active = false,
@@ -47,7 +47,7 @@ function Links({ pathname, newMatches }: { pathname: string; newMatches: number 
         {newMatches > 0 && (
           <SidebarMenuBadge
             aria-label={`${newMatches} new match${newMatches === 1 ? "" : "es"}`}
-            title="New matches you haven't opened"
+            title="New matches you haven't sorted yet"
           >
             {newMatches > 99 ? "99+" : newMatches}
           </SidebarMenuBadge>

@@ -12,6 +12,7 @@ import { latestUserText } from "./ingest-listing";
  */
 const STATUS_WORDS: Record<JobStatus, RegExp> = {
   new: /\bnew\b|\breset\b|\bunmark/i,
+  seen: /\bseen\b|\bsaw\b|\bmaybe\b|\blater\b|reserve|back ?burner/i,
   shortlisted: /shortlist|interested|\bkeep\b|\bsave\b|consider/i,
   to_apply: /to apply|\bready\b|decided|going to apply|will apply|want to apply/i,
   applied: /\bappl(y|ied|ying|ication)/i,
@@ -75,7 +76,8 @@ export async function updateJobStatus(db: Db, jobId: string, status: JobStatus) 
 export const setJobStatusTool = createTool({
   id: "set_job_status",
   description:
-    "Set where a saved job stands in the user's own search: new, shortlisted, to_apply (decided " +
+    "Set where a saved job stands in the user's own search: new, seen (looked at, fine but not " +
+    "picked; kept to revisit, not archived), shortlisted, to_apply (decided " +
     "to apply, not applied yet), applied, interviewing, offer, no_reply (applied, never heard back), " +
     "rejected or dismissed. No_reply, rejected and dismissed archive the job; any " +
     "other status unarchives it. Only when the user asks for it in their message; the app refuses " +

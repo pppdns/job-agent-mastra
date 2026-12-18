@@ -17,7 +17,6 @@ import {
   keepPosting,
   LISTING_SCOPES,
   listJobs,
-  markJobSeen,
   rederiveEligibility,
   reorderBoardColumn,
   rescreenPostings,
@@ -588,12 +587,6 @@ async function rescreenRecent(db: Db): Promise<string> {
     result.shown && `${result.shown} shown again`,
   ].filter(Boolean);
   return `Re-screened ${result.checked} recent postings${changes.length ? `: ${changes.join(", ")}` : ", nothing changed"}.`;
-}
-
-/** The user opened a discovered job: it no longer counts as a new match. */
-export async function markJobSeenAction(jobId: string): Promise<void> {
-  await markJobSeen(await appDb(), jobIdSchema.parse(jobId));
-  refresh();
 }
 
 const jobIdsSchema = z.array(jobIdSchema).min(1).max(200);

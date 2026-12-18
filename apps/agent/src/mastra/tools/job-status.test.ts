@@ -84,6 +84,7 @@ describe("statusChangeRefusal", () => {
     expect(statusChangeRefusal([user("I applied to Acme today, mark it")], "applied")).toBeNull();
     expect(statusChangeRefusal([user("Not interested in Contoso")], "dismissed")).toBeNull();
     expect(statusChangeRefusal([user("I decided to apply to Acme")], "to_apply")).toBeNull();
+    expect(statusChangeRefusal([user("Mark the Initech one as seen")], "seen")).toBeNull();
     for (const text of [
       "Never heard back from Contoso",
       "No reply from Acme, close it",

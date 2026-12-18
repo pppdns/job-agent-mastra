@@ -87,6 +87,8 @@ describe("jobsToCheckListings", () => {
     const below = await discovered(3, 40); // hidden: under the triage threshold
     const shortlisted = await discovered(4, 50);
     await setJobStatus(db, shortlisted, "shortlisted");
+    const seen = await discovered(6, 45); // under the threshold, but the user kept it in reserve
+    await setJobStatus(db, seen, "seen");
     const closed = await discovered(5, 70);
     await dismissClosedListing(db, closed, { url: "u", site: "linkedin", signal: "s" }, now);
     await setJobStatus(db, closed, "new"); // restored by the user: never checked again
@@ -96,11 +98,13 @@ describe("jobsToCheckListings", () => {
     expect(await picked(["other_new"])).toEqual([low]);
     expect(await picked(["top_new", "other_new"])).toEqual([high, low].sort());
     expect(await picked(["shortlisted"])).toEqual([shortlisted]);
+    expect(await picked(["seen"])).toEqual([seen]);
     expect(await picked([])).toEqual([]);
     expect(await picked(["top_new", "other_new"])).not.toContain(below);
     expect(await countListingScopes(db, settings)).toEqual({
       shortlisted: 1,
       to_apply: 0,
+      seen: 1,
       top_new: 1,
       other_new: 1,
     });

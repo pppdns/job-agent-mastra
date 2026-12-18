@@ -4,8 +4,8 @@ import { createContext, useContext, useState, useTransition } from "react";
 import { setJobsStatusAction } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 
-// Bulk selection on /jobs: checkboxes in rows and the header, and a bar to shortlist or dismiss
-// the selected jobs at once. Selection lives in the browser only and clears after an action.
+// Bulk selection on /jobs: checkboxes in rows and the header, and a bar to shortlist, mark seen
+// or dismiss the selected jobs at once. Selection lives in the browser only and clears after an action.
 
 type Selection = {
   selected: Set<string>;
@@ -76,12 +76,12 @@ export function SelectAllCheckbox({ jobIds }: { jobIds: string[] }) {
   );
 }
 
-/** Shows while jobs are selected: Shortlist, Dismiss (archives), Clear. */
+/** Shows while jobs are selected: Shortlist, Seen (out of New, kept to revisit), Dismiss (archives), Clear. */
 export function BulkBar() {
   const { selected, clear } = useSelection();
   const [pending, start] = useTransition();
   if (selected.size === 0) return null;
-  const apply = (status: "shortlisted" | "dismissed") =>
+  const apply = (status: "shortlisted" | "seen" | "dismissed") =>
     start(async () => {
       await setJobsStatusAction([...selected], status);
       clear();
@@ -95,6 +95,9 @@ export function BulkBar() {
       <span className="text-sm font-medium tabular-nums">{selected.size} selected</span>
       <Button size="sm" disabled={pending} onClick={() => apply("shortlisted")}>
         Shortlist
+      </Button>
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => apply("seen")}>
+        Seen
       </Button>
       <Button size="sm" variant="outline" disabled={pending} onClick={() => apply("dismissed")}>
         Dismiss

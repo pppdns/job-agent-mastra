@@ -31,7 +31,7 @@ import {
 
 // Filters for /jobs: tag facets (level, category, tech, work mode, country, AI-focused) with
 // counts for the current tab and search, posted age (presets or a custom range in days),
-// minimum match, unseen only, top only. Each change navigates to the filtered list (URL state,
+// minimum match, top only. Each change navigates to the filtered list (URL state,
 // first page).
 
 const selectClass =
@@ -125,15 +125,6 @@ export function JobFilters({ params, facets }: { params: JobListParams; facets: 
           </option>
         ))}
       </select>
-      <label className="flex items-center gap-1.5 px-1">
-        <input
-          type="checkbox"
-          checked={params.unseen}
-          onChange={(e) => go(withParams(params, { unseen: e.target.checked }))}
-          className="size-4 accent-primary"
-        />
-        Unseen only
-      </label>
       <label className="flex items-center gap-1.5 px-1">
         <input
           type="checkbox"

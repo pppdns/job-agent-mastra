@@ -44,8 +44,6 @@ export type JobListFilters = {
   postedMaxDays?: number;
   /** Per tag kind, the values a job must have one of (kinds combine with AND). */
   tags?: TagFilters;
-  /** Only discovered matches not opened yet. */
-  unseen?: boolean;
   /** Only jobs the user marked as top choices. */
   top?: boolean;
 };
@@ -101,7 +99,6 @@ function filterConditions(filters: JobListFilters, now: Date): (SQL | undefined)
     filters.postedMinDays !== undefined ? lte(ageFrom, daysAgo(filters.postedMinDays)) : undefined,
     filters.postedMaxDays !== undefined ? gte(ageFrom, daysAgo(filters.postedMaxDays)) : undefined,
     ...tagConditions(filters.tags ?? {}),
-    filters.unseen ? and(eq(jobs.origin, "discovery"), isNull(jobs.seenAt)) : undefined,
     filters.top ? isNotNull(jobs.topAt) : undefined,
   ];
 }

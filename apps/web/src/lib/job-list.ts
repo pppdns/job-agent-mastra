@@ -9,15 +9,19 @@ export type JobSort = keyof typeof JOB_SORTS;
 /** Rows per page. */
 export const JOBS_PAGE_SIZE = 50;
 
-/** Status tabs on /jobs: active = everything not archived; screened = what discovery hid. */
+/**
+ * Status tabs on /jobs, New (the default) first: active = everything not archived; screened =
+ * what discovery hid.
+ */
 export const JOB_TABS = [
-  "active",
   "new",
+  "seen",
   "shortlisted",
   "to_apply",
   "applied",
   "interviewing",
   "offer",
+  "active",
   "archived",
   "screened",
 ] as const;
@@ -30,8 +34,12 @@ export const JOB_TAB_LABELS: Record<JobTab, string> = {
   ...JOB_STATUS_LABELS,
 };
 
-/** The New tab is the inbox of discovered matches: best first. Everything else: latest first. */
-export const defaultSort = (tab: JobTab): JobSort => (tab === "new" ? "fit" : "latest");
+/** The default tab: the inbox of jobs the user hasn't sorted yet. */
+export const DEFAULT_JOB_TAB: JobTab = "new";
+
+/** New (the inbox) and Seen (the reserve): best first. Everything else: latest first. */
+export const defaultSort = (tab: JobTab): JobSort =>
+  tab === "new" || tab === "seen" ? "fit" : "latest";
 
 export const MIN_SCORE_OPTIONS = [60, 75, 90] as const;
 
@@ -70,7 +78,6 @@ export type JobListParams = {
   posted?: AgeRange;
   /** Per tag kind, the values a job must have one of. `ai: ["yes"]` = AI-focused only. */
   tags: TagFilterParams;
-  unseen: boolean;
   /** Only jobs marked as top choices. */
   top: boolean;
   /** 1-based. */
@@ -126,11 +133,11 @@ function parseTags(params: Record<string, string | string[] | undefined>): TagFi
   return tags;
 }
 
-/** `?tab=&q=&sort=&min=&posted=&level=&cat=&tech=&mode=&country=&ai=&unseen=&top=&page=`. */
+/** `?tab=&q=&sort=&min=&posted=&level=&cat=&tech=&mode=&country=&ai=&top=&page=`. */
 export function parseJobListParams(
   params: Record<string, string | string[] | undefined>,
 ): JobListParams {
-  const tab = JOB_TABS.find((t) => t === first(params.tab)) ?? "active";
+  const tab = JOB_TABS.find((t) => t === first(params.tab)) ?? DEFAULT_JOB_TAB;
   const sort = first(params.sort);
   const page = Number.parseInt(first(params.page) ?? "1", 10);
   return {
@@ -140,7 +147,6 @@ export function parseJobListParams(
     minScore: oneOf(MIN_SCORE_OPTIONS, first(params.min)),
     posted: parseAgeRange(first(params.posted)),
     tags: parseTags(params),
-    unseen: first(params.unseen) === "1",
     top: first(params.top) === "1",
     page: Number.isFinite(page) && page > 1 ? Math.min(page, 1_000) : 1,
   };
@@ -149,7 +155,7 @@ export function parseJobListParams(
 /** The query string of these params, leaving out defaults (no leading `?`). */
 export function jobListQuery(params: JobListParams): URLSearchParams {
   const search = new URLSearchParams();
-  if (params.tab !== "active") search.set("tab", params.tab);
+  if (params.tab !== DEFAULT_JOB_TAB) search.set("tab", params.tab);
   if (params.q) search.set("q", params.q);
   if (params.sort !== defaultSort(params.tab)) search.set("sort", params.sort);
   if (params.minScore) search.set("min", String(params.minScore));
@@ -159,7 +165,6 @@ export function jobListQuery(params: JobListParams): URLSearchParams {
     if (!values?.length) continue;
     search.set(key, kind === "ai" ? "1" : values.join(","));
   }
-  if (params.unseen) search.set("unseen", "1");
   if (params.top) search.set("top", "1");
   if (params.page > 1) search.set("page", String(params.page));
   return search;
@@ -188,7 +193,7 @@ export const withTag = (params: JobListParams, kind: TagKind, values: string[]) 
 
 /** How many filters are on (each tag kind counts once). */
 export const filterCount = (p: JobListParams) =>
-  [p.minScore, p.posted, p.unseen || undefined, p.top || undefined].filter(Boolean).length +
+  [p.minScore, p.posted, p.top || undefined].filter(Boolean).length +
   Object.values(p.tags).filter((v) => v?.length).length;
 
 /** Whether any filter is on. */
@@ -200,6 +205,5 @@ export const withoutFilters = (p: JobListParams) =>
     minScore: undefined,
     posted: undefined,
     tags: {},
-    unseen: false,
     top: false,
   });

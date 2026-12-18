@@ -104,7 +104,6 @@ async function JobList({ searchParams }: Pick<PageProps<"/jobs">, "searchParams"
     postedMinDays: params.posted?.min,
     postedMaxDays: params.posted?.max,
     tags: params.tags,
-    unseen: params.unseen,
     top: params.top,
   };
   const [counts, assessed, staleTriage, screenedCount, facets] = await Promise.all([
@@ -570,9 +569,6 @@ function JobRow({
             <NotebookTextIcon className="size-3.5" role="img" aria-label="Has a note" />
           )}
           <JobFlags job={job} />
-          {job.origin === "discovery" && job.seenAt === null && job.triageScore !== null && (
-            <Badge className="h-4 px-1.5 text-[11px]">New</Badge>
-          )}
           {sources.map((source) => (
             <Badge key={source} variant="outline" className="h-4 px-1.5 text-[11px]">
               {DISCOVERY_SOURCE_LABELS[source]}

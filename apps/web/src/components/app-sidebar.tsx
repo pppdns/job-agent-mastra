@@ -1,4 +1,4 @@
-import { unseenMatchCount } from "@copilot/db";
+import { newMatchCount } from "@copilot/db";
 import { LogOutIcon } from "lucide-react";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -74,7 +74,7 @@ async function SignOut() {
 
 async function ActiveNav() {
   await connection(); // libsql is synchronous: keep this read out of prerendering
-  const newMatches = await unseenMatchCount(await appDb()).catch(() => 0);
+  const newMatches = await newMatchCount(await appDb()).catch(() => 0);
   return <NavLinks active newMatches={newMatches} />;
 }
 

@@ -3,8 +3,8 @@ import type { HttpJson } from "../discovery/sources/http";
 import { type Email, type EmailConfig, emailNotConfigured, escapeHtml, sendEmail } from "../email";
 import type { ClosedJob } from "./run";
 
-// The daily "no longer available" email: the jobs the listing check dismissed, to-apply then
-// shortlisted ones first, each with the link that closed and a link to the job in the app (to restore it).
+// The daily "no longer available" email: the jobs the listing check dismissed, to-apply, then
+// shortlisted, then seen ones first, each with the link that closed and a link to the job in the app (to restore it).
 // Sent only when something was dismissed.
 
 export const CLOSED_EMOJI = "🧹";
@@ -12,7 +12,7 @@ export const CLOSED_EMOJI = "🧹";
 const plural = (n: number) => `${n} job${n === 1 ? "" : "s"}`;
 
 /** Statuses the user picked by hand, tagged and listed first (most committed first). */
-const TAGGED = ["to_apply", "shortlisted"] as const;
+const TAGGED = ["to_apply", "shortlisted", "seen"] as const;
 type Tagged = (typeof TAGGED)[number];
 const rank = (status: string) => {
   const i = TAGGED.indexOf(status as Tagged);
