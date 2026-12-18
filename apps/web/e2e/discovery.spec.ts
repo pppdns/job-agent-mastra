@@ -102,6 +102,10 @@ test("run discovery, see screened jobs, loosen the screen", async ({ page }) => 
   await expect(
     page.getByRole("table", { name: "Jobs" }).getByRole("row").filter({ hasText: "Quillfeather" }),
   ).toHaveCount(1);
+  // On the Seen tab the bar offers no "Seen": those jobs are seen already.
+  await selectAll(1);
+  await expect(bar.getByRole("button", { name: "Shortlist" })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Seen", exact: true })).toHaveCount(0);
 
   await page.goto("/jobs?tab=screened");
   const dropped = page.getByRole("region", { name: "Dropped by the screen" });

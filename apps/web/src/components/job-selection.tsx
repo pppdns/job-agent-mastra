@@ -76,8 +76,11 @@ export function SelectAllCheckbox({ jobIds }: { jobIds: string[] }) {
   );
 }
 
-/** Shows while jobs are selected: Shortlist, Seen (out of New, kept to revisit), Dismiss (archives), Clear. */
-export function BulkBar() {
+/**
+ * Shows while jobs are selected: Shortlist, Seen (out of New, kept to revisit), Dismiss (archives), Clear.
+ * On the Shortlisted or Seen tab the button for that same status is hidden: it would change nothing.
+ */
+export function BulkBar({ tab }: { tab: string }) {
   const { selected, clear } = useSelection();
   const [pending, start] = useTransition();
   if (selected.size === 0) return null;
@@ -93,12 +96,16 @@ export function BulkBar() {
       className="sticky top-0 z-20 flex flex-wrap items-center gap-2 rounded-lg border bg-background p-2 shadow-sm"
     >
       <span className="text-sm font-medium tabular-nums">{selected.size} selected</span>
-      <Button size="sm" disabled={pending} onClick={() => apply("shortlisted")}>
-        Shortlist
-      </Button>
-      <Button size="sm" variant="outline" disabled={pending} onClick={() => apply("seen")}>
-        Seen
-      </Button>
+      {tab !== "shortlisted" && (
+        <Button size="sm" disabled={pending} onClick={() => apply("shortlisted")}>
+          Shortlist
+        </Button>
+      )}
+      {tab !== "seen" && (
+        <Button size="sm" variant="outline" disabled={pending} onClick={() => apply("seen")}>
+          Seen
+        </Button>
+      )}
       <Button size="sm" variant="outline" disabled={pending} onClick={() => apply("dismissed")}>
         Dismiss
       </Button>

@@ -213,7 +213,7 @@ async function JobPage({
   return (
     // Keyed by the list's URL: a new page, tab, search or filter starts with nothing selected.
     <JobSelection key={jobListHref(params)}>
-      <BulkBar />
+      <BulkBar tab={params.tab} />
       <JobTable
         jobs={jobs}
         tab={params.tab}
